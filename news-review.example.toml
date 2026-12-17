@@ -1,0 +1,98 @@
+[agent]
+# Choose hermes, codex, deepseek-harness, opencode, claude-code, gemini-cli, or command.
+driver = "hermes"
+timeout_seconds = 120
+# For Hades or another custom harness, set driver = "command" and supply an executable.
+# The command receives the prompt on stdin and returns the selection JSON on stdout.
+# command = ["/path/to/your-agent-wrapper"]
+
+[discovery]
+# Search yesterday's news in this timezone. Override the date with --date.
+timezone = "Europe/Warsaw"
+max_candidates = 30
+
+[relevance]
+# A match needs at least one interesting topic, all required rules and no exclusions.
+interesting = [
+  "Artificial intelligence, including language models, AI tools, research, launches, benchmarks and real-world applications",
+  "AI regulation tied to a concrete development, such as a rule adopted on a known date",
+  "Autonomous driving or automotive technology with a substantial AI component",
+]
+required = [
+  "Reports a specific, dated event that happened, such as a product launch, research result, benchmark, announcement or product partnership",
+]
+not_interesting = [
+  "The main topic is a funding round, valuation, IPO, fundraising or a purely financial acquisition; incidental financing in a product story is fine",
+  "Tutorials, opinion pieces, rankings, lists and general explainers without a specific dated event",
+]
+
+# Each source can be switched on or off. Add another source using its public RSS or Atom URL.
+[[sources]]
+name = "OpenAI"
+feed_url = "https://openai.com/news/rss.xml"
+
+[[sources]]
+name = "Google DeepMind"
+feed_url = "https://deepmind.google/blog/rss.xml"
+
+[[sources]]
+name = "Hugging Face"
+feed_url = "https://huggingface.co/blog/feed.xml"
+
+[[sources]]
+name = "The Decoder"
+feed_url = "https://the-decoder.com/feed/"
+
+[[sources]]
+name = "TechCrunch AI"
+feed_url = "https://techcrunch.com/category/artificial-intelligence/feed/"
+
+[[sources]]
+name = "Simon Willison"
+feed_url = "https://simonwillison.net/atom/everything/"
+
+[[sources]]
+name = "GitHub Blog"
+feed_url = "https://blog.github.com/feed/"
+
+[[sources]]
+name = "NVIDIA Deep Learning"
+feed_url = "https://blogs.nvidia.com/blog/category/deep-learning/feed/"
+
+[[sources]]
+name = "Microsoft AI News"
+feed_url = "https://news.microsoft.com/source/topics/ai/feed/"
+
+[[sources]]
+name = "Qwen Blog"
+feed_url = "https://qwenlm.github.io/blog/index.xml"
+
+[[sources]]
+name = "Ars Technica"
+feed_url = "https://feeds.arstechnica.com/arstechnica/index"
+enabled = false
+
+[[sources]]
+name = "IEEE Spectrum"
+feed_url = "https://spectrum.ieee.org/feeds/feed.rss"
+enabled = false
+
+[[sources]]
+name = "Cloudflare Blog"
+feed_url = "https://blog.cloudflare.com/rss/"
+enabled = false
+
+[[sources]]
+name = "The Verge"
+feed_url = "https://www.theverge.com/rss/index.xml"
+enabled = false
+
+[[sources]]
+name = "Antyweb"
+feed_url = "https://antyweb.pl/feed"
+enabled = false
+
+[[sources]]
+name = "ITwiz"
+feed_url = "https://itwiz.pl/feed/"
+enabled = false

@@ -13,3 +13,4 @@ dist/
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
+news-review.toml

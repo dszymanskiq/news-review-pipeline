@@ -66,4 +66,9 @@ INITIAL_SCHEMA = (
     "CREATE INDEX email_outbox_ready ON email_outbox (status, available_at)",
 )
 
-MIGRATIONS = (INITIAL_SCHEMA,)
+DISCOVERY_METADATA = (
+    "ALTER TABLE articles ADD COLUMN source_name TEXT",
+    "ALTER TABLE articles ADD COLUMN published_at TEXT",
+)
+
+MIGRATIONS = (INITIAL_SCHEMA, DISCOVERY_METADATA)
