@@ -41,7 +41,8 @@ listing, stop at entries older than the target date. Skip entries with unverifie
 
 {editorial_rules(settings)}
 Return at most {settings.max_candidates} qualifying articles from this source, with
-their original absolute URLs, titles, and publication dates. Return only raw JSON.
+their original absolute URLs, titles, and publication dates. Use only these publishers
+or their subdomains: {", ".join(source.publisher_domains)}. Return only raw JSON.
 Use {{"status": "ok", "articles": [{{"url": "https://example.com/news/story",
 "title": "Article title", "date": "{target.isoformat()}"}}]}}. Use an empty articles
 list if the source was read successfully but nothing matched. If the listing cannot
@@ -85,7 +86,6 @@ def parse_page_results(
         raise ValueError("The agent returned an invalid article list")
 
     listing_url = canonical_url(source.page_url)
-    source_host = (urlsplit(listing_url).hostname or "").removeprefix("www.")
     articles = []
     for record in records:
         if (
@@ -101,7 +101,10 @@ def parse_page_results(
         address = record["url"].strip()
         canonical = canonical_url(address)
         hostname = (urlsplit(canonical).hostname or "").removeprefix("www.")
-        if hostname != source_host and not hostname.endswith(f".{source_host}"):
+        if not any(
+            hostname == domain or hostname.endswith(f".{domain}")
+            for domain in source.publisher_domains
+        ):
             raise ValueError("The agent returned an article outside the source domain")
         if canonical == listing_url:
             raise ValueError("The agent returned the listing instead of an article")

@@ -255,6 +255,25 @@ print(json.dumps({
             with self.subTest(date=date_value, url=url), self.assertRaises(ValueError):
                 parse_page_results(json.dumps(answer), source, TARGET, 30)
 
+    def test_page_results_allow_a_configured_publisher_domain(self) -> None:
+        source = PageSource(
+            "Example News", "https://example.com/news", ("other.example",)
+        )
+        answer = {
+            "status": "ok",
+            "articles": [
+                {
+                    "url": "https://other.example/story",
+                    "title": "News",
+                    "date": "2026-12-16",
+                }
+            ],
+        }
+
+        articles = parse_page_results(json.dumps(answer), source, TARGET, 30)
+
+        self.assertEqual(articles[0].canonical_url, "https://other.example/story")
+
     def test_unknown_or_malformed_agent_selection_is_rejected(self) -> None:
         for response in (
             "not JSON",

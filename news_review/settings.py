@@ -1,3 +1,4 @@
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +18,12 @@ class FeedSource:
 class PageSource:
     name: str
     page_url: str
+    article_domains: tuple[str, ...] = ()
+
+    @property
+    def publisher_domains(self) -> tuple[str, ...]:
+        listing_domain = (urlsplit(self.page_url).hostname or "").removeprefix("www.")
+        return (listing_domain, *self.article_domains)
 
 
 @dataclass(frozen=True)
@@ -95,10 +102,30 @@ def load_settings(path: Path) -> DiscoverySettings:
                 raise ValueError(f"Invalid HTTP source URL for {name}")
             if type(enabled) is not bool:
                 raise ValueError(f"{name}: enabled must be true or false")
+            domains = text_list(
+                source.get("article_domains", []), f"{name}.article_domains"
+            )
+            if domains and (
+                not has_page
+                or any(
+                    not re.fullmatch(r"[a-zA-Z0-9.-]+", domain) for domain in domains
+                )
+            ):
+                raise ValueError(
+                    f"{name}: article_domains must be hostnames for a page source"
+                )
             names.add(name)
             if enabled:
                 sources.append(
-                    PageSource(name, address) if has_page else FeedSource(name, address)
+                    PageSource(
+                        name,
+                        address,
+                        tuple(
+                            domain.lower().removeprefix("www.") for domain in domains
+                        ),
+                    )
+                    if has_page
+                    else FeedSource(name, address)
                 )
     except (AttributeError, KeyError, TypeError, ZoneInfoNotFoundError) as error:
         raise ValueError(f"Invalid discovery configuration: {error}") from error

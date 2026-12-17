@@ -35,6 +35,7 @@ page_url = "https://openai.com/news/"
 [[sources]]
 name = "Google DeepMind"
 page_url = "https://deepmind.google/blog/"
+article_domains = ["blog.google"]
 
 [[sources]]
 name = "Hugging Face"

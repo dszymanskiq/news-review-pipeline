@@ -43,7 +43,8 @@ come from the n8n article discovery prompt. An article must cover an AI topic an
 a concrete event. Pure fundraising stories, opinions, and generic explainers are excluded.
 For each enabled `page_url`, the agent opens the listing and reads linked articles when
 needed to verify publication dates. Python validates the returned dates and URLs and queues
-one summary job per canonical URL. Set `feed_url` for sources you want Python to read as RSS
+one summary job per canonical URL. For sites that publish through another official domain,
+list it in `article_domains`. Set `feed_url` for sources you want Python to read as RSS
 or Atom before the agent screens the entries. The search defaults to yesterday in the
 configured timezone.
 
