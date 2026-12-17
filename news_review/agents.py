@@ -37,6 +37,32 @@ AGENT_COMMANDS: dict[str, tuple[str, ...]] = {
     "gemini-cli": ("gemini", "--prompt", "{prompt}", "--output-format", "text"),
 }
 
+PAGE_AGENT_COMMANDS = {
+    **AGENT_COMMANDS,
+    "hermes": (
+        "hermes",
+        "chat",
+        "--quiet",
+        "--oneshot",
+        "--ignore-rules",
+        "--toolsets",
+        "web",
+        "--query-file",
+        "-",
+    ),
+    "codex": ("codex", "--search", *AGENT_COMMANDS["codex"][1:]),
+    "claude-code": (
+        "claude",
+        "-p",
+        "--tools",
+        "WebFetch,WebSearch",
+        "--allowedTools",
+        "WebFetch,WebSearch",
+        "--output-format",
+        "text",
+    ),
+}
+
 
 @dataclass(frozen=True)
 class AgentSettings:
@@ -45,17 +71,24 @@ class AgentSettings:
     timeout_seconds: int
 
 
-def run_agent(settings: AgentSettings, prompt: str) -> str:
+def run_agent(settings: AgentSettings, prompt: str, *, browse: bool = False) -> str:
     """Run the selected CLI in a temporary directory and return its final answer."""
     configured_command = settings.command
-    command = configured_command or AGENT_COMMANDS[settings.driver]
+    commands = PAGE_AGENT_COMMANDS if browse else AGENT_COMMANDS
+    command = configured_command or commands[settings.driver]
     with TemporaryDirectory(prefix="news-review-agent-") as directory:
         response_file = Path(directory) / "response.txt"
         replacements = {"{prompt}": prompt, "{response_file}": str(response_file)}
         argv = [replacements.get(argument, argument) for argument in command]
         env = None
         if not configured_command and settings.driver == "opencode":
-            env = {**os.environ, "OPENCODE_CONFIG_CONTENT": '{"permission":"deny"}'}
+            permissions = {"*": "deny"}
+            if browse:
+                permissions.update(webfetch="allow", websearch="allow")
+            env = {
+                **os.environ,
+                "OPENCODE_CONFIG_CONTENT": json.dumps({"permission": permissions}),
+            }
 
         try:
             result = subprocess.run(

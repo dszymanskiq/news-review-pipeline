@@ -12,9 +12,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from news_review.__main__ import discover_command
-from news_review.discovery import select_candidates
-from news_review.feeds import canonical_url, collect_candidates, fetch_feed, parse_feed
-from news_review.settings import FeedSource, load_settings
+from news_review.articles import canonical_url
+from news_review.discovery import parse_page_results, select_candidates
+from news_review.feeds import collect_candidates, fetch_feed, parse_feed
+from news_review.settings import FeedSource, PageSource, load_settings
 
 RSS = b"""<rss version="2.0"><channel>
   <item>
@@ -190,6 +191,69 @@ print(json.dumps({'selected_ids': [1]}))
                 connection.execute("SELECT kind, status FROM research_jobs").fetchall(),
                 [("summarize", "queued")],
             )
+
+    def test_sends_each_enabled_page_to_agent_and_queues_one_job_per_article(
+        self,
+    ) -> None:
+        self.config.write_text(
+            self.config.read_text(encoding="utf-8").replace("feed_url", "page_url")
+            + '\n[[sources]]\nname = "Second listing"\npage_url = "https://example.com/ai"\n',
+            encoding="utf-8",
+        )
+        (self.root / "stub.py").write_text(
+            """import json, sys
+prompt = sys.stdin.read()
+for value in ('2026-12-16', 'Crawl4AI', 'AI benchmarks', 'A dated event', 'Funding rounds'):
+    assert value in prompt, value
+assert 'https://example.com/disabled.xml' not in prompt
+url = 'https://example.com/nova'
+if 'https://example.com/ai' in prompt:
+    url += '?utm_source=second'
+else:
+    assert 'https://example.com/feed.xml' in prompt
+print(json.dumps({
+    'status': 'ok',
+    'articles': [{'url': url, 'title': 'Introducing Nova', 'date': '2026-12-16'}],
+}))
+""",
+            encoding="utf-8",
+        )
+        args = Namespace(
+            config=self.config, database=self.database, date=TARGET, preview=False
+        )
+        with (
+            patch("news_review.feeds.fetch_feed") as fetch,
+            redirect_stdout(io.StringIO()) as stdout,
+        ):
+            discover_command(args)
+
+        fetch.assert_not_called()
+        self.assertIn("Agent read 2 of 2 configured pages", stdout.getvalue())
+        with closing(sqlite3.connect(self.database)) as connection:
+            self.assertEqual(
+                connection.execute(
+                    "SELECT title, source_name, published_at FROM articles"
+                ).fetchall(),
+                [("Introducing Nova", "Example News", "2026-12-16")],
+            )
+            self.assertEqual(
+                connection.execute("SELECT kind FROM research_jobs").fetchall(),
+                [("summarize",)],
+            )
+
+    def test_page_results_reject_wrong_date_and_unrelated_url(self) -> None:
+        source = PageSource("Example News", "https://example.com/news")
+        for date_value, url in (
+            ("2026-12-17", "https://example.com/story"),
+            ("2026-12-16", "https://other.example/story"),
+            ("2026-12-16", "https://example.com/news"),
+        ):
+            answer = {
+                "status": "ok",
+                "articles": [{"url": url, "title": "News", "date": date_value}],
+            }
+            with self.subTest(date=date_value, url=url), self.assertRaises(ValueError):
+                parse_page_results(json.dumps(answer), source, TARGET, 30)
 
     def test_unknown_or_malformed_agent_selection_is_rejected(self) -> None:
         for response in (

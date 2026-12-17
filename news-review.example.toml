@@ -26,46 +26,47 @@ not_interesting = [
   "Tutorials, opinion pieces, rankings, lists and general explainers without a specific dated event",
 ]
 
-# Each source can be switched on or off. Add another source using its public RSS or Atom URL.
+# Set page_url for agent discovery or feed_url for RSS or Atom intake.
+# Each source can be switched on or off.
 [[sources]]
 name = "OpenAI"
-feed_url = "https://openai.com/news/rss.xml"
+page_url = "https://openai.com/news/"
 
 [[sources]]
 name = "Google DeepMind"
-feed_url = "https://deepmind.google/blog/rss.xml"
+page_url = "https://deepmind.google/blog/"
 
 [[sources]]
 name = "Hugging Face"
-feed_url = "https://huggingface.co/blog/feed.xml"
+page_url = "https://huggingface.co/blog"
 
 [[sources]]
 name = "The Decoder"
-feed_url = "https://the-decoder.com/feed/"
+page_url = "https://the-decoder.com/"
 
 [[sources]]
 name = "TechCrunch AI"
-feed_url = "https://techcrunch.com/category/artificial-intelligence/feed/"
+page_url = "https://techcrunch.com/category/artificial-intelligence/"
 
 [[sources]]
 name = "Simon Willison"
-feed_url = "https://simonwillison.net/atom/everything/"
+page_url = "https://simonwillison.net/"
 
 [[sources]]
 name = "GitHub Blog"
-feed_url = "https://blog.github.com/feed/"
+page_url = "https://github.blog/"
 
 [[sources]]
 name = "NVIDIA Deep Learning"
-feed_url = "https://blogs.nvidia.com/blog/category/deep-learning/feed/"
+page_url = "https://blogs.nvidia.com/blog/category/deep-learning/"
 
 [[sources]]
 name = "Microsoft AI News"
-feed_url = "https://news.microsoft.com/source/topics/ai/feed/"
+page_url = "https://news.microsoft.com/source/topics/ai/"
 
 [[sources]]
 name = "Qwen Blog"
-feed_url = "https://qwenlm.github.io/blog/index.xml"
+page_url = "https://qwenlm.github.io/blog/"
 
 [[sources]]
 name = "Ars Technica"

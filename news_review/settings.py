@@ -14,6 +14,12 @@ class FeedSource:
 
 
 @dataclass(frozen=True)
+class PageSource:
+    name: str
+    page_url: str
+
+
+@dataclass(frozen=True)
 class DiscoverySettings:
     agent: AgentSettings
     timezone: ZoneInfo
@@ -21,7 +27,7 @@ class DiscoverySettings:
     interesting: tuple[str, ...]
     required: tuple[str, ...]
     not_interesting: tuple[str, ...]
-    sources: tuple[FeedSource, ...]
+    sources: tuple[FeedSource | PageSource, ...]
 
 
 def text_list(value: object, key: str) -> tuple[str, ...]:
@@ -69,11 +75,14 @@ def load_settings(path: Path) -> DiscoverySettings:
         required = text_list(relevance["required"], "relevance.required")
         excluded = text_list(relevance["not_interesting"], "relevance.not_interesting")
 
-        sources = []
+        sources: list[FeedSource | PageSource] = []
         names = set()
         for source in data["sources"]:
             name = source["name"]
-            address = source["feed_url"]
+            has_page = "page_url" in source
+            if has_page == ("feed_url" in source):
+                raise ValueError(f"{name}: specify one page_url or feed_url")
+            address = source["page_url" if has_page else "feed_url"]
             enabled = source.get("enabled", True)
             if not isinstance(name, str) or not name.strip() or name in names:
                 raise ValueError("Source names must be non-empty and unique")
@@ -83,12 +92,14 @@ def load_settings(path: Path) -> DiscoverySettings:
                 or not url.hostname
                 or url.username is not None
             ):
-                raise ValueError(f"Invalid HTTP feed URL for {name}")
+                raise ValueError(f"Invalid HTTP source URL for {name}")
             if type(enabled) is not bool:
                 raise ValueError(f"{name}: enabled must be true or false")
             names.add(name)
             if enabled:
-                sources.append(FeedSource(name, address))
+                sources.append(
+                    PageSource(name, address) if has_page else FeedSource(name, address)
+                )
     except (AttributeError, KeyError, TypeError, ZoneInfoNotFoundError) as error:
         raise ValueError(f"Invalid discovery configuration: {error}") from error
 

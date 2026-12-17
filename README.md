@@ -21,7 +21,7 @@ python3 -m unittest discover -s tests -v
 ## Discover news
 
 Copy the example configuration to `news-review.toml`. Its first setting, `agent.driver`,
-selects the agent that evaluates feed candidates against your editorial rules.
+selects the agent that reads news sites and applies your editorial rules.
 
 | Driver | CLI |
 | --- | --- |
@@ -33,15 +33,19 @@ selects the agent that evaluates feed candidates against your editorial rules.
 | `gemini-cli` | `gemini` in headless mode |
 | `command` | Your argv, for example a wrapper around Hades |
 
-Install and authenticate the chosen CLI separately. Custom commands run without a shell in a
-temporary working directory. Use an absolute path for local scripts and configure them to read
-the prompt from stdin and write the selection JSON to stdout.
+Install and authenticate the chosen CLI separately, and enable its web page reader for page
+discovery. The page prompt prefers Crawl4AI when available. Use `agent.command` to run a
+specific profile with your MCP tools. Custom commands run in a temporary working directory
+and receive the prompt on stdin. Their stdout supplies the JSON response.
 
 Edit `interesting`, `required`, and `not_interesting` in the same file. The defaults
 come from the n8n article discovery prompt. An article must cover an AI topic and describe
 a concrete event. Pure fundraising stories, opinions, and generic explainers are excluded.
-Add your own topics and enable or disable feeds individually. Feed publication dates are
-interpreted in the configured timezone, and the default search date is yesterday.
+For each enabled `page_url`, the agent opens the listing and reads linked articles when
+needed to verify publication dates. Python validates the returned dates and URLs and queues
+one summary job per canonical URL. Set `feed_url` for sources you want Python to read as RSS
+or Atom before the agent screens the entries. The search defaults to yesterday in the
+configured timezone.
 
 ```sh
 cp news-review.example.toml news-review.toml
@@ -49,7 +53,6 @@ python3 -m news_review discover --config news-review.toml --preview
 python3 -m news_review discover --config news-review.toml --database news.sqlite3
 ```
 
-Preview shows the dated feed candidates before the agent evaluates them. A regular run stores
-selected articles and queues their summary jobs in SQLite. Rerunning the same date preserves
-one article and one job per canonical URL. Set `--date YYYY-MM-DD` to look at another day
-within the feeds' retained history.
+Preview shows the pages to scan and any dated feed candidates. A regular run stores selected
+articles and queues their summary jobs in SQLite. Set `--date YYYY-MM-DD` to search for a
+specific publication date.

@@ -7,47 +7,21 @@ from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 from html import unescape
 from http.client import HTTPException
-from urllib.parse import unquote_plus, urljoin, urlsplit, urlunsplit
+from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 
+from .articles import Article, canonical_url
 from .settings import DiscoverySettings, FeedSource
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 XML_BASE = "{http://www.w3.org/XML/1998/namespace}base"
 FEED_LIMIT = 4 * 1024 * 1024
-TRACKING_PARAMETERS = {"fbclid", "gclid", "mc_cid", "mc_eid"}
 
 
 @dataclass(frozen=True)
-class Candidate:
-    source_url: str
-    canonical_url: str
-    title: str
-    source_name: str
+class Candidate(Article):
     published_at: datetime
     snippet: str
-
-
-def canonical_url(address: str) -> str:
-    url = urlsplit(address)
-    if (
-        url.scheme not in {"http", "https"}
-        or not url.hostname
-        or url.username is not None
-    ):
-        raise ValueError("Invalid article URL")
-    hostname = url.hostname
-    if ":" in hostname:
-        hostname = f"[{hostname}]"
-    port = url.port
-    if port is not None and (url.scheme, port) not in {("http", 80), ("https", 443)}:
-        hostname = f"{hostname}:{port}"
-    fields = []
-    for field in url.query.split("&"):
-        key = unquote_plus(field.partition("=")[0]).lower()
-        if not key.startswith("utm_") and key not in TRACKING_PARAMETERS:
-            fields.append(field)
-    return urlunsplit((url.scheme, hostname, url.path or "/", "&".join(fields), ""))
 
 
 def published_at(value: str) -> datetime:
@@ -144,12 +118,13 @@ def fetch_feed(source: FeedSource) -> list[Candidate]:
 def collect_candidates(
     settings: DiscoverySettings, target: date
 ) -> tuple[list[Candidate], list[str]]:
+    sources = [source for source in settings.sources if isinstance(source, FeedSource)]
+    if not sources:
+        return [], []
     candidates: list[Candidate] = []
     failures = []
-    with ThreadPoolExecutor(max_workers=min(6, len(settings.sources))) as pool:
-        pending = {
-            source: pool.submit(fetch_feed, source) for source in settings.sources
-        }
+    with ThreadPoolExecutor(max_workers=min(6, len(sources))) as pool:
+        pending = {source: pool.submit(fetch_feed, source) for source in sources}
         for source, future in pending.items():
             try:
                 items = future.result()
