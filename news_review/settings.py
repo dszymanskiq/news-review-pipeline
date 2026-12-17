@@ -19,6 +19,7 @@ class PageSource:
     name: str
     page_url: str
     article_domains: tuple[str, ...] = ()
+    feed_url: str | None = None
 
     @property
     def publisher_domains(self) -> tuple[str, ...]:
@@ -43,6 +44,19 @@ def text_list(value: object, key: str) -> tuple[str, ...]:
     ):
         raise ValueError(f"{key} must be a list of non-empty strings")
     return tuple(value)
+
+
+def source_url(value: object, key: str) -> str:
+    if not isinstance(value, str):
+        raise TypeError(f"{key} must be an HTTP URL")
+    url = urlsplit(value)
+    if (
+        url.scheme not in {"http", "https"}
+        or not url.hostname
+        or url.username is not None
+    ):
+        raise ValueError(f"{key} must be an HTTP URL")
+    return value
 
 
 def load_settings(path: Path) -> DiscoverySettings:
@@ -86,27 +100,28 @@ def load_settings(path: Path) -> DiscoverySettings:
         names = set()
         for source in data["sources"]:
             name = source["name"]
-            has_page = "page_url" in source
-            if has_page == ("feed_url" in source):
-                raise ValueError(f"{name}: specify one page_url or feed_url")
-            address = source["page_url" if has_page else "feed_url"]
+            page_url = (
+                source_url(source["page_url"], f"{name}.page_url")
+                if "page_url" in source
+                else None
+            )
+            feed_url = (
+                source_url(source["feed_url"], f"{name}.feed_url")
+                if "feed_url" in source
+                else None
+            )
+            if page_url is None and feed_url is None:
+                raise ValueError(f"{name}: specify page_url, feed_url, or both")
             enabled = source.get("enabled", True)
             if not isinstance(name, str) or not name.strip() or name in names:
                 raise ValueError("Source names must be non-empty and unique")
-            url = urlsplit(address)
-            if (
-                url.scheme not in {"http", "https"}
-                or not url.hostname
-                or url.username is not None
-            ):
-                raise ValueError(f"Invalid HTTP source URL for {name}")
             if type(enabled) is not bool:
                 raise ValueError(f"{name}: enabled must be true or false")
             domains = text_list(
                 source.get("article_domains", []), f"{name}.article_domains"
             )
             if domains and (
-                not has_page
+                page_url is None
                 or any(
                     not re.fullmatch(r"[a-zA-Z0-9.-]+", domain) for domain in domains
                 )
@@ -116,17 +131,20 @@ def load_settings(path: Path) -> DiscoverySettings:
                 )
             names.add(name)
             if enabled:
-                sources.append(
-                    PageSource(
-                        name,
-                        address,
-                        tuple(
-                            domain.lower().removeprefix("www.") for domain in domains
-                        ),
+                if page_url is not None:
+                    sources.append(
+                        PageSource(
+                            name,
+                            page_url,
+                            tuple(
+                                domain.lower().removeprefix("www.")
+                                for domain in domains
+                            ),
+                            feed_url,
+                        )
                     )
-                    if has_page
-                    else FeedSource(name, address)
-                )
+                elif feed_url is not None:
+                    sources.append(FeedSource(name, feed_url))
     except (AttributeError, KeyError, TypeError, ZoneInfoNotFoundError) as error:
         raise ValueError(f"Invalid discovery configuration: {error}") from error
 

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from argparse import Namespace
 from contextlib import closing, redirect_stdout
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from unittest.mock import patch
@@ -14,7 +15,12 @@ from unittest.mock import patch
 from news_review.__main__ import discover_command
 from news_review.articles import canonical_url
 from news_review.discovery import parse_page_results, select_candidates
-from news_review.feeds import collect_candidates, fetch_feed, parse_feed
+from news_review.feeds import (
+    collect_candidates,
+    discover_page_feed,
+    fetch_feed,
+    parse_feed,
+)
 from news_review.settings import FeedSource, PageSource, load_settings
 
 RSS = b"""<rss version="2.0"><channel>
@@ -140,11 +146,87 @@ enabled = false
         with patch("news_review.feeds.urlopen", return_value=response):
             self.assertEqual(fetch_feed(self.source), self.items)
 
-    def test_collection_applies_configured_timezone_and_disabled_sources(self) -> None:
-        with patch("news_review.feeds.fetch_feed", return_value=self.items) as fetch:
-            items, failures = collect_candidates(self.settings, TARGET)
+    def test_rss_uses_encoded_content_when_description_is_empty(self) -> None:
+        feed = RSS.replace(
+            b"<description>&lt;b&gt;New results&lt;/b&gt; from the tested model.</description>",
+            b'<description/><content:encoded xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+            b"<![CDATA[<p>New results from the tested model.</p>]]></content:encoded>",
+        )
+
+        self.assertEqual(
+            parse_feed(feed, self.source, self.source.feed_url), self.items
+        )
+
+    def test_discovers_relative_atom_and_rss_links_in_the_page_head(self) -> None:
+        source = PageSource("Example News", "https://example.com/news")
+        response = io.BytesIO(b"""<html><head>
+          <base href="/public/">
+          <link rel="alternate" type="application/atom+xml" href="https://[broken/">
+          <link rel="alternate" type="application/rss+xml" href="https://other.example/feed">
+          <link rel="alternate" type="application/atom+xml" href="atom.xml">
+          <link rel="alternate" type="application/rss+xml" href="/rss.xml">
+        </head><body>
+          <link rel="alternate" type="application/rss+xml" href="/unrelated.xml">
+        </body></html>""")
+        response.headers = {"Content-Type": "text/html; charset=utf-8"}
+        response.url = "https://example.com/news/"
+        with (
+            patch("news_review.feeds.urlopen", return_value=response),
+            patch(
+                "news_review.feeds.fetch_feed",
+                side_effect=[ValueError("Invalid feed"), self.items],
+            ) as fetch,
+        ):
+            items = discover_page_feed(source)
+
+        self.assertEqual(items, self.items)
+        self.assertEqual(
+            [call.args[0].feed_url for call in fetch.call_args_list],
+            ["https://example.com/public/atom.xml", "https://example.com/rss.xml"],
+        )
+
+    def test_prefers_configured_feed_and_sends_its_entries_to_the_agent(self) -> None:
+        self.config.write_text(
+            self.config.read_text(encoding="utf-8").replace(
+                'name = "Example News"',
+                'name = "Example News"\npage_url = "https://example.com/news"',
+                1,
+            ),
+            encoding="utf-8",
+        )
+        (self.root / "stub.py").write_text(
+            """import json, sys
+prompt = sys.stdin.read()
+assert "Feed entries:" in prompt
+assert "New AI model benchmark" in prompt
+assert "https://example.com/news?story=1" in prompt
+print(json.dumps({'selected_ids': [1]}))
+""",
+            encoding="utf-8",
+        )
+        args = Namespace(
+            config=self.config, database=self.database, date=TARGET, preview=False
+        )
+        with (
+            patch("news_review.feeds.fetch_feed", return_value=self.items) as fetch,
+            patch("news_review.feeds.discover_page_feed") as discover_feed,
+            redirect_stdout(io.StringIO()) as stdout,
+        ):
+            discover_command(args)
 
         fetch.assert_called_once_with(self.source)
+        discover_feed.assert_not_called()
+        self.assertIn(
+            "2 feed candidates, 0 page matches, 1 selected, 1 new articles",
+            stdout.getvalue(),
+        )
+
+    def test_collection_applies_configured_timezone_and_disabled_sources(self) -> None:
+        with patch("news_review.feeds.fetch_feed", return_value=self.items) as fetch:
+            items, pages, failures = collect_candidates(self.settings, TARGET)
+
+        fetch.assert_called_once_with(self.source)
+        self.assertEqual(pages, [])
         self.assertEqual(failures, [])
         self.assertEqual(
             [item.title for item in items], ["New AI model benchmark", "Another topic"]
@@ -229,11 +311,15 @@ print(json.dumps({
         )
         with (
             patch("news_review.feeds.fetch_feed") as fetch,
+            patch(
+                "news_review.feeds.discover_page_feed", return_value=None
+            ) as feed_lookup,
             redirect_stdout(io.StringIO()) as stdout,
         ):
             discover_command(args)
 
         fetch.assert_not_called()
+        self.assertEqual(feed_lookup.call_count, 2)
         self.assertIn("Agent read 2 of 2 configured pages", stdout.getvalue())
         with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(
@@ -292,3 +378,14 @@ print(json.dumps({
                 self.assertRaises(ValueError),
             ):
                 select_candidates(self.settings, TARGET, self.items)
+
+    def test_feed_selection_gives_the_agent_article_urls_and_web_access(self) -> None:
+        sparse_entry = replace(self.items[0], snippet="")
+        with patch(
+            "news_review.discovery.run_agent", return_value='{"selected_ids": [1]}'
+        ) as agent:
+            selected = select_candidates(self.settings, TARGET, [sparse_entry])
+
+        self.assertEqual(selected, [sparse_entry])
+        self.assertTrue(agent.call_args.kwargs["browse"])
+        self.assertIn(sparse_entry.source_url, agent.call_args.args[1])

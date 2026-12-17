@@ -6,7 +6,7 @@ from pathlib import Path
 from .database import initialize_database
 from .discovery import collect_page_articles, save_candidates, select_candidates
 from .feeds import collect_candidates
-from .settings import PageSource, load_settings
+from .settings import load_settings
 
 
 def init_db_command(args: argparse.Namespace) -> None:
@@ -17,10 +17,7 @@ def init_db_command(args: argparse.Namespace) -> None:
 def discover_command(args: argparse.Namespace) -> None:
     settings = load_settings(args.config)
     target = args.date or datetime.now(settings.timezone).date() - timedelta(days=1)
-    page_sources = [
-        source for source in settings.sources if isinstance(source, PageSource)
-    ]
-    items, feed_failures = collect_candidates(settings, target)
+    items, page_sources, feed_failures = collect_candidates(settings, target)
     for failure in feed_failures:
         print(f"Feed failed: {failure}", file=sys.stderr)
 
@@ -36,7 +33,7 @@ def discover_command(args: argparse.Namespace) -> None:
         )
         return
 
-    page_articles, page_failures = collect_page_articles(settings, target)
+    page_articles, page_failures = collect_page_articles(settings, target, page_sources)
     for failure in page_failures:
         print(f"Page scan failed: {failure}", file=sys.stderr)
     if len(feed_failures) + len(page_failures) == len(settings.sources):

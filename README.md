@@ -41,12 +41,19 @@ and receive the prompt on stdin. Their stdout supplies the JSON response.
 Edit `interesting`, `required`, and `not_interesting` in the same file. The defaults
 come from the n8n article discovery prompt. An article must cover an AI topic and describe
 a concrete event. Pure fundraising stories, opinions, and generic explainers are excluded.
-For each enabled `page_url`, the agent opens the listing and reads linked articles when
-needed to verify publication dates. Python validates the returned dates and URLs and queues
-one summary job per canonical URL. For sites that publish through another official domain,
-list it in `article_domains`. Set `feed_url` for sources you want Python to read as RSS
-or Atom before the agent screens the entries. The search defaults to yesterday in the
-configured timezone.
+Python tries the configured `feed_url` first. If needed, it opens `page_url` and looks for
+an RSS or Atom feed advertised by the site. It gives dated feed entries to the agent for
+screening. The agent can open a linked article when its title and snippet leave a plausible
+match unclear. If Python finds no usable feed, the agent opens the listing and reads linked articles
+when it needs to verify publication dates. With only `feed_url`, discovery uses that feed.
+
+Feed addresses vary by site. Common examples include `/feed/`, `/rss.xml`, and `/atom.xml`.
+The HTML discovery convention is a `<link rel="alternate">` tag with an RSS or Atom media
+type. Set `feed_url` explicitly when a publisher hosts its feed on another domain.
+
+Python validates the returned dates and URLs and queues one summary job per canonical URL.
+For sites that publish articles through another official domain, list it in `article_domains`.
+The search defaults to yesterday in the configured timezone.
 
 ```sh
 cp news-review.example.toml news-review.toml
