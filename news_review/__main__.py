@@ -59,7 +59,8 @@ def discover_command(args: argparse.Namespace) -> None:
             f"Agent read {len(page_sources) - len(page_failures)} of {len(page_sources)} configured pages"
         )
     print(
-        f"{target.isoformat()}: {len(items)} candidates, {len(selected)} selected, {inserted} new articles"
+        f"{target.isoformat()}: {len(items)} feed candidates, {len(page_articles)} page matches, "
+        f"{len(selected)} selected, {inserted} new articles"
     )
 
 

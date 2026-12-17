@@ -172,8 +172,14 @@ print(json.dumps({'selected_ids': [1]}))
             discover_command(args)
             discover_command(args)
 
-        self.assertIn("2 candidates, 1 selected, 1 new articles", stdout.getvalue())
-        self.assertIn("2 candidates, 1 selected, 0 new articles", stdout.getvalue())
+        self.assertIn(
+            "2 feed candidates, 0 page matches, 1 selected, 1 new articles",
+            stdout.getvalue(),
+        )
+        self.assertIn(
+            "2 feed candidates, 0 page matches, 1 selected, 0 new articles",
+            stdout.getvalue(),
+        )
         with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(
                 connection.execute(
