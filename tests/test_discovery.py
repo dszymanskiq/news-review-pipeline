@@ -87,6 +87,42 @@ enabled = false
         self.assertEqual(items[0].source_url, "https://example.com/blog/release")
         self.assertEqual(items[0].published_at.date(), TARGET)
 
+    def test_atom_uses_inline_content_when_summary_is_missing_or_blank(self) -> None:
+        feed = b"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <title>Introducing Nova</title><link href="https://example.com/nova"/>
+            <published>2026-12-16T19:00:00Z</published>
+            <content type="html">Nova is a new &lt;strong&gt;AI model.&lt;/strong&gt;</content>
+          </entry>
+          <entry>
+            <title>Introducing Atlas</title><link href="https://example.com/atlas"/>
+            <published>2026-12-16T19:00:00Z</published>
+            <summary type="html">&lt;p&gt; &lt;/p&gt;</summary>
+            <content type="xhtml">
+              <div xmlns="http://www.w3.org/1999/xhtml">
+                <p>Atlas launched today.</p><p>It includes <em>new AI tools.</em></p>
+              </div>
+            </content>
+          </entry>
+          <entry>
+            <title>Introducing Vega</title><link href="https://example.com/vega"/>
+            <published>2026-12-16T19:00:00Z</published>
+            <summary>Vega has a new benchmark.</summary>
+            <content>Here are the full details.</content>
+          </entry>
+        </feed>"""
+
+        items = parse_feed(feed, self.source, self.source.feed_url)
+
+        self.assertEqual(
+            [item.snippet for item in items],
+            [
+                "Nova is a new AI model.",
+                "Atlas launched today. It includes new AI tools.",
+                "Vega has a new benchmark.",
+            ],
+        )
+
     def test_canonical_url_keeps_story_parameter_and_removes_tracking(self) -> None:
         self.assertEqual(
             canonical_url(

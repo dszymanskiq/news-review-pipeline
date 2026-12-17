@@ -65,6 +65,16 @@ def plain_text(value: str, limit: int) -> str:
     return " ".join(text.split())[:limit]
 
 
+def atom_snippet(entry: ET.Element) -> str:
+    for tag in ("summary", "content"):
+        element = entry.find(f"{ATOM}{tag}")
+        if element is not None:
+            snippet = plain_text(" ".join(element.itertext()), 500)
+            if snippet:
+                return snippet
+    return ""
+
+
 def parse_feed(
     content: bytes, source: FeedSource, response_url: str
 ) -> list[Candidate]:
@@ -79,10 +89,8 @@ def parse_feed(
     for entry in entries:
         title = plain_text(entry.findtext(f"{prefix}title", ""), 240)
         timestamp = entry.findtext(f"{ATOM}published" if atom else "pubDate", "")
-        snippet = plain_text(
-            entry.findtext(f"{ATOM}summary" if atom else "description", ""), 500
-        )
         if atom:
+            snippet = atom_snippet(entry)
             link = next(
                 (
                     child
@@ -98,6 +106,7 @@ def parse_feed(
             link_base = urljoin(link_base, link.get(XML_BASE, ""))
             address = urljoin(link_base, link.get("href", ""))
         else:
+            snippet = plain_text(entry.findtext("description", ""), 500)
             link_text = entry.findtext("link", "").strip()
             address = (
                 urljoin(urljoin(base, entry.get(XML_BASE, "")), link_text)
