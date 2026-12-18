@@ -8,6 +8,7 @@ from pathlib import Path
 from .database import initialize_database
 from .discovery import collect_page_articles, save_candidates, select_candidates
 from .feeds import collect_candidates
+from .research import research_next
 from .review_server import ReviewServer
 from .reviews import DEFAULT_REVIEW_BASE_URL, DEFAULT_REVIEW_HOST, DEFAULT_REVIEW_PORT
 from .settings import load_settings
@@ -44,6 +45,14 @@ def summarize_command(args: argparse.Namespace) -> None:
         print(f"Article {result.article_id} filtered out")
     else:
         print(result.email.preview())
+
+
+def research_command(args: argparse.Namespace) -> None:
+    result = research_next(args.database, load_settings(args.config))
+    if result is None:
+        print("No research jobs are ready")
+    else:
+        print(f"Saved research for article {result.article_id}\n\n{result.report}")
 
 
 def serve_reviews_command(args: argparse.Namespace) -> None:
@@ -169,6 +178,15 @@ def main() -> None:
     )
     add_review_base_url(summarize)
     summarize.set_defaults(handler=summarize_command)
+
+    research = commands.add_parser(
+        "research", help="Research one Interested story and save its English report"
+    )
+    research.add_argument(
+        "--config", type=Path, required=True, help="Path to the TOML configuration"
+    )
+    research.add_argument("--database", type=Path, default=Path("news.sqlite3"))
+    research.set_defaults(handler=research_command)
 
     serve_reviews = commands.add_parser(
         "serve-reviews", help="Serve Interested and Not interested links for short summaries"
