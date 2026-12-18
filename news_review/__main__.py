@@ -1,11 +1,10 @@
 import argparse
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date
 from pathlib import Path
 
 from .database import initialize_database
-from .discovery import collect_page_articles, save_candidates, select_candidates
-from .feeds import collect_candidates
+from .discovery import discover_articles
 from .mail import deliver_next
 from .mail_config import MAIL_DRIVER_ENV, MAIL_DRIVER_NAMES
 from .mail_drivers.base import mailbox
@@ -91,49 +90,32 @@ def tcp_port(value: str) -> int:
 
 
 def discover_command(args: argparse.Namespace) -> None:
-    settings = load_settings(args.config)
-    target = args.date or datetime.now(settings.timezone).date() - timedelta(days=1)
-    items, page_sources, feed_failures = collect_candidates(settings, target)
-    for failure in feed_failures:
-        print(f"Feed failed: {failure}", file=sys.stderr)
-
+    result = discover_articles(
+        args.database,
+        load_settings(args.config),
+        target_date=args.date,
+        preview=args.preview,
+        on_warning=lambda message: print(message, file=sys.stderr),
+    )
+    target = result.target_date.isoformat()
     if args.preview:
-        for source in page_sources:
+        for source in result.page_sources:
             print(f"Agent page scan | {source.name} | {source.page_url}")
-        for item in items:
+        for item in result.feed_candidates:
             print(f"{item.source_name} | {item.title} | {item.source_url}")
-        if len(feed_failures) == len(settings.sources):
-            raise ValueError("No configured feed could be read")
         print(
-            f"{target.isoformat()}: {len(page_sources)} pages for the agent, {len(items)} feed candidates"
+            f"{target}: {len(result.page_sources)} pages for the agent, "
+            f"{len(result.feed_candidates)} feed candidates"
         )
         return
 
-    page_articles, page_failures = collect_page_articles(settings, target, page_sources)
-    for failure in page_failures:
-        print(f"Page scan failed: {failure}", file=sys.stderr)
-    if len(feed_failures) + len(page_failures) == len(settings.sources):
-        raise ValueError("No configured news source could be read")
-
-    try:
-        feed_articles = select_candidates(settings, target, items)
-    except ValueError as error:
-        if len(page_failures) == len(page_sources):
-            raise
-        print(f"Feed selection failed: {error}", file=sys.stderr)
-        feed_articles = []
-    unique = {}
-    for article in [*page_articles, *feed_articles]:
-        unique.setdefault(article.canonical_url, article)
-    selected = list(unique.values())[: settings.max_candidates]
-    inserted = save_candidates(args.database, selected) if selected else 0
-    if page_sources:
+    if result.page_sources:
         print(
-            f"Agent read {len(page_sources) - len(page_failures)} of {len(page_sources)} configured pages"
+            f"Agent read {result.pages_read} of {len(result.page_sources)} configured pages"
         )
     print(
-        f"{target.isoformat()}: {len(items)} feed candidates, {len(page_articles)} page matches, "
-        f"{len(selected)} selected, {inserted} new articles"
+        f"{target}: {len(result.feed_candidates)} feed candidates, {result.page_matches} page matches, "
+        f"{len(result.articles)} selected, {result.inserted} new articles"
     )
 
 
