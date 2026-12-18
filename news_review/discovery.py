@@ -171,10 +171,13 @@ def save_candidates(database: Path, candidates: Sequence[Article]) -> int:
             publication = item.published_at
             if isinstance(publication, datetime):
                 publication = publication.astimezone(UTC)
+            excerpt = (item.snippet or None) if isinstance(item, Candidate) else None
             result = connection.execute(
                 """
-                INSERT INTO articles (source_url, canonical_url, title, source_name, published_at)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO articles (
+                    source_url, canonical_url, title, source_name, published_at, source_excerpt
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(canonical_url) DO NOTHING
                 """,
                 (
@@ -183,6 +186,7 @@ def save_candidates(database: Path, candidates: Sequence[Article]) -> int:
                     item.title,
                     item.source_name,
                     publication.isoformat(),
+                    excerpt,
                 ),
             )
             if result.rowcount:
@@ -191,4 +195,12 @@ def save_candidates(database: Path, candidates: Sequence[Article]) -> int:
                     (result.lastrowid,),
                 )
                 inserted += 1
+            elif excerpt is not None:
+                connection.execute(
+                    """
+                    UPDATE articles SET source_excerpt = ?
+                    WHERE canonical_url = ? AND status = 'pending_summary' AND source_excerpt IS NULL
+                    """,
+                    (excerpt, item.canonical_url),
+                )
     return inserted

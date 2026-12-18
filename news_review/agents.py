@@ -71,11 +71,27 @@ class AgentSettings:
     timeout_seconds: int
 
 
-def run_agent(settings: AgentSettings, prompt: str, *, browse: bool = False) -> str:
+def run_agent(
+    settings: AgentSettings, prompt: str, *, browse: bool = False, compact: bool = False
+) -> str:
     """Run the selected CLI in a temporary directory and return its final answer."""
     configured_command = settings.command
     commands = PAGE_AGENT_COMMANDS if browse else AGENT_COMMANDS
     command = configured_command or commands[settings.driver]
+    if compact and not configured_command:
+        if settings.driver == "codex":
+            options = ("-c", 'model_reasoning_effort="low"')
+            if not browse:
+                options = (*options, "-c", 'web_search="disabled"')
+            command = ("codex", *options, *command[1:])
+        elif settings.driver == "hermes":
+            command = (
+                *command,
+                "--reasoning",
+                "low",
+                "--max-turns",
+                "3" if browse else "1",
+            )
     with TemporaryDirectory(prefix="news-review-agent-") as directory:
         response_file = Path(directory) / "response.txt"
         replacements = {"{prompt}": prompt, "{response_file}": str(response_file)}

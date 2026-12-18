@@ -27,7 +27,7 @@ class DatabaseTests(unittest.TestCase):
         initialize_database(self.path)
 
         with closing(sqlite3.connect(self.path)) as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (2,))
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (3,))
             tables = connection.execute(
                 "SELECT name FROM sqlite_schema WHERE type = 'table'"
             )
@@ -52,7 +52,7 @@ class DatabaseTests(unittest.TestCase):
             list(pool.map(initialize_database, [self.path, self.path]))
 
         with closing(sqlite3.connect(self.path)) as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (2,))
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (3,))
 
     def test_upgrades_existing_schema_without_losing_articles(self) -> None:
         url = "https://example.com/news/article"
@@ -68,7 +68,7 @@ class DatabaseTests(unittest.TestCase):
         initialize_database(self.path)
 
         with closing(sqlite3.connect(self.path)) as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (2,))
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (3,))
             self.assertEqual(
                 connection.execute(
                     "SELECT title, source_name, published_at FROM articles"
