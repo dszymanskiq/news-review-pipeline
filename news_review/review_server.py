@@ -1,4 +1,6 @@
 import re
+from base64 import b64encode
+from hashlib import sha256
 from html import escape
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +14,18 @@ from .reviews import (
     SummaryReview,
     get_summary_review,
     record_summary_decision,
+)
+
+SUBMIT_DECISION_SCRIPT = (
+    'const submitDecision = () => document.getElementById("review-decision").submit();\n'
+    'if (document.prerendering) {\n'
+    '  document.addEventListener("prerenderingchange", submitDecision, { once: true });\n'
+    '} else {\n'
+    '  submitDecision();\n'
+    '}'
+)
+SUBMIT_DECISION_HASH = b64encode(sha256(SUBMIT_DECISION_SCRIPT.encode("utf-8")).digest()).decode(
+    "ascii"
 )
 
 
@@ -29,8 +43,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
         b"decision=declined": "declined",
     }
     actions: ClassVar[dict[str, ReviewDecision]] = {
-        "accept": "accepted",
-        "decline": "declined",
+        "interested": "accepted",
+        "not-interested": "declined",
     }
 
     def log_message(self, format: str, *args: object) -> None:
@@ -68,7 +82,15 @@ class ReviewHandler(BaseHTTPRequestHandler):
             self.page(HTTPStatus.BAD_REQUEST, "Invalid review decision")
             return
         review = record_summary_decision(self.server.database, match[1], decision)
-        self.show_review(review)
+        if review is None or match[2] is None:
+            self.show_review(review)
+            return
+        self.send_response(HTTPStatus.SEE_OTHER)
+        self.send_header("Location", self.path)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def show_review(
         self, review: SummaryReview | None, selected: ReviewDecision | None = None
@@ -84,20 +106,21 @@ class ReviewHandler(BaseHTTPRequestHandler):
             source = f'<p><a href="{escape(source_url)}">Read the original article</a></p>'
 
         if review.decision == "accepted":
-            action = '<p class="decision">Accepted. Detailed research was queued.</p>'
+            action = '<p class="decision">Interested. Detailed research was queued.</p>'
         elif review.decision == "declined":
-            action = '<p class="decision">Declined.</p>'
+            action = '<p class="decision">Not interested.</p>'
         elif selected is not None:
-            label = "Confirm acceptance" if selected == "accepted" else "Confirm decline"
             action = (
-                f'<form method="post"><button name="decision" value="{selected}">'
-                f"{label}</button></form>"
+                '<form id="review-decision" method="post" hidden>'
+                f'<input type="hidden" name="decision" value="{selected}"></form>'
+                '<noscript><p>Enable JavaScript and reopen this link to save your choice.</p></noscript>'
+                f'<script>{SUBMIT_DECISION_SCRIPT}</script>'
             )
         else:
             action = """
             <form method="post">
-              <button name="decision" value="accepted">Accept</button>
-              <button name="decision" value="declined">Decline</button>
+              <button name="decision" value="accepted">Interested</button>
+              <button name="decision" value="declined">Not interested</button>
             </form>
             """
         content = f"<p>{escape(review.summary)}</p>{source}{action}"
@@ -135,7 +158,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
         self.send_header(
             "Content-Security-Policy",
             "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
-            "form-action 'self'; frame-ancestors 'none'",
+            f"form-action 'self'; frame-ancestors 'none'; script-src 'sha256-{SUBMIT_DECISION_HASH}'",
         )
         self.end_headers()
         if self.command != "HEAD":

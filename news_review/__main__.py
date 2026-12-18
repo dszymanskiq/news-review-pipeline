@@ -171,7 +171,7 @@ def main() -> None:
     summarize.set_defaults(handler=summarize_command)
 
     serve_reviews = commands.add_parser(
-        "serve-reviews", help="Serve Accept and Decline pages for short summaries"
+        "serve-reviews", help="Serve Interested and Not interested links for short summaries"
     )
     serve_reviews.add_argument("--database", type=Path, default=Path("news.sqlite3"))
     serve_reviews.add_argument("--host", default=DEFAULT_REVIEW_HOST, help="Bind address")

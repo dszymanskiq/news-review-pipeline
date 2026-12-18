@@ -63,15 +63,15 @@ class SummaryTests(unittest.TestCase):
         self.assertFalse(agent.call_args.kwargs["browse"])
         preview, actions = outcome.email.body.rsplit("\n\n", 1)
         self.assertEqual(preview, f"{SUMMARY}\n\n{self.candidate.source_url}")
-        accept, decline = actions.splitlines()
+        interested, not_interested = actions.splitlines()
+        base_link = interested.removeprefix("Interested: ").removesuffix("/interested")
         self.assertEqual(
-            decline,
-            f"Decline: {accept.removeprefix('Accept: ').removesuffix('/accept')}/decline",
+            not_interested, f"Not interested: {base_link}/not-interested"
         )
         self.assertRegex(
-            accept, r"^Accept: http://127\.0\.0\.1:8765/review/[\w-]{43}/accept$"
+            interested, r"^Interested: http://127\.0\.0\.1:8765/review/[\w-]{43}/interested$"
         )
-        token = accept.split("/")[-2]
+        token = base_link.rsplit("/", 1)[1]
         self.assertEqual(get_summary_review(self.database, token).summary, SUMMARY)
         self.assertIn(f"To: {RECIPIENT}", outcome.email.preview())
         with closing(sqlite3.connect(self.database)) as connection:
