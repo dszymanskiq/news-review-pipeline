@@ -43,7 +43,7 @@ not_interesting = [
 # Write a 1,000 to 1,500 word English report. Group the strongest context, comparisons,
 # practical implications, and trade-offs into two or three sections with sourced details.
 # """
-# fact_check = "Verify dates, benchmarks, prices, availability, and quotes against the cited sources."
+# fact_check = "Confirm the findings that drive the story and cite the records or measurements that support them."
 
 # Set both URLs to try the known feed first, with the news page as a fallback.
 # A page_url alone also lets Python discover a feed advertised by the page.

@@ -26,10 +26,12 @@ three titled sections for the most important angles and combine related topics u
 Give each point once and keep only open questions that could change the reader's conclusions.
 
 Open the original article. Follow its references to primary sources such as technical reports,
-model cards, documentation, datasets, or announcements. Look for credible independent evaluations
-or coverage where they can corroborate, qualify, or challenge the original story. If the original
-is inaccessible, use credible sources about the same event and state the limitation. List the
-sources most important to checking the report first.
+model cards, launch records, and documentation. Seek sources for the exact claims that would
+change the takeaway. Use the actual license for licensing terms, deployment docs or measured
+tests for system requirements, and independent evaluations with a comparable setup for performance.
+An outlet repeating the original claim adds context but does not independently confirm it. If the
+original is inaccessible, use credible sources about the same event and state the limitation.
+List the sources that best support the key findings first so the auditor can prioritize them.
 
 Choose and combine the angles that fit the story:
 - Context and comparisons: explain what existed before, what changed, and how the closest
@@ -42,13 +44,15 @@ Choose and combine the angles that fit the story:
   the strongest caveats, and the circumstances that would change the conclusion. Attribute views
   to their sources. Label your own analysis as an inference.
 
-Develop each angle with specific evidence and explain why it matters. Discuss caveats and missing
-measurements alongside the relevant findings."""
+Develop each angle with specific evidence and explain why it matters. Lead with the strongest
+documented or measured findings. Keep vendor claims with clear attribution when they matter to the
+conclusion. Consolidate related uncertainties into one short caveat where they affect the takeaway.
+Omit unsupported details that would not change it."""
 
     fact_check: str = """Audit this English research draft written by a different agent.
-Check only error-prone facts, including numbers, dates, benchmarks, prices, availability,
-names, feature names, and quotations. Leave opinions, analogies, and general context alone.
-Prefer an official source, the original article if cited, and independent coverage."""
+Prioritize the facts that drive the story, especially numbers, dates, benchmarks, licensing,
+prices, and availability. Confirm findings with direct evidence, and flag material problems
+with the rest. Leave opinions, analogies, and general context alone."""
 
 
 DEFAULT_PROMPTS = PromptSettings()

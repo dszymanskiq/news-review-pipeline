@@ -365,3 +365,52 @@ class FactCheckTests(unittest.TestCase):
             apply_fact_check(
                 self.draft, '{"sources_read":[1,2],"sources_unavailable":[3,4],"issues":[]}'
             )
+
+    def test_only_confirmed_findings_are_verified_with_the_auditors_citations(self) -> None:
+        claim = REPORT_JSON["findings"][0]["detail"]
+        draft = self.draft.replace("Uncertain — Results", "Verified — Results")
+        audit = {
+            "sources_read": [2],
+            "sources_unavailable": [],
+            "confirmations": [{"claim": claim, "source_ids": [2]}],
+            "issues": [],
+        }
+        report = apply_fact_check(draft, json.dumps(audit))
+        self.assertIn("Confirmed 1 finding against cited sources.", report)
+        self.assertIn(f"- Verified — {claim} [2]", report)
+        self.assertIn("- Results on longer recordings are unclear. [1]", report)
+        self.assertNotIn("Verified — Results", report)
+
+    def test_confirmation_requires_the_full_finding_and_a_read_source(self) -> None:
+        claim = REPORT_JSON["findings"][0]["detail"]
+        for confirmation, message in (
+            ({"claim": "half the memory use", "source_ids": [1]}, "complete and unique finding"),
+            ({"claim": claim, "source_ids": [2]}, "invalid source references"),
+            ({"claim": claim, "source_ids": []}, "at least one source"),
+        ):
+            with self.subTest(confirmation=confirmation):
+                audit = {
+                    "sources_read": [1],
+                    "sources_unavailable": [2],
+                    "confirmations": [confirmation],
+                    "issues": [],
+                }
+                with self.assertRaisesRegex(ValueError, message):
+                    apply_fact_check(self.draft, json.dumps(audit))
+
+    def test_a_confirmation_for_a_disputed_finding_is_ignored(self) -> None:
+        claim = REPORT_JSON["findings"][0]["detail"]
+        audit = {
+            "sources_read": [1, 2],
+            "sources_unavailable": [],
+            "confirmations": [{"claim": claim, "source_ids": [2]}],
+            "issues": [{
+                "kind": "missing_source",
+                "claim": "half the memory use",
+                "reason": "The release notes give no memory comparison.",
+                "source_ids": [1],
+            }],
+        }
+        report = apply_fact_check(self.draft, json.dumps(audit))
+        self.assertIn("half the memory use [unconfirmed]", report)
+        self.assertNotIn("- Verified — ", report)
