@@ -8,8 +8,15 @@ from pathlib import Path
 from .database import initialize_database
 from .discovery import collect_page_articles, save_candidates, select_candidates
 from .feeds import collect_candidates
+from .review_server import ReviewServer
+from .reviews import DEFAULT_REVIEW_BASE_URL, DEFAULT_REVIEW_HOST, DEFAULT_REVIEW_PORT
 from .settings import load_settings
-from .summaries import DEFAULT_SUMMARY_MAX_CHARS, SUMMARY_MAX_CHARS_ENV, summarize_next
+from .summaries import (
+    DEFAULT_SUMMARY_MAX_CHARS,
+    SUMMARY_MAX_CHARS_ENV,
+    refresh_summary_review_link,
+    summarize_next,
+)
 
 
 def init_db_command(args: argparse.Namespace) -> None:
@@ -28,13 +35,47 @@ def email_recipient(value: str) -> str:
 
 
 def summarize_command(args: argparse.Namespace) -> None:
-    result = summarize_next(args.database, load_settings(args.config), args.to)
+    result = summarize_next(
+        args.database, load_settings(args.config), args.to, review_base_url=args.review_base_url
+    )
     if result is None:
         print("No summary jobs are ready")
     elif result.email is None:
         print(f"Article {result.article_id} filtered out")
     else:
         print(result.email.preview())
+
+
+def serve_reviews_command(args: argparse.Namespace) -> None:
+    initialize_database(args.database)
+    with ReviewServer((args.host, args.port), args.database) as server:
+        print(f"Review server listening on {args.host}:{server.server_port}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+def review_link_command(args: argparse.Namespace) -> None:
+    print(refresh_summary_review_link(args.database, args.article_id, args.review_base_url))
+
+
+def add_review_base_url(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--review-base-url",
+        default=DEFAULT_REVIEW_BASE_URL,
+        help=f"Origin for review links (default: {DEFAULT_REVIEW_BASE_URL})",
+    )
+
+
+def tcp_port(value: str) -> int:
+    try:
+        port = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("Enter a port from 1 to 65535") from error
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError("Enter a port from 1 to 65535")
+    return port
 
 
 def discover_command(args: argparse.Namespace) -> None:
@@ -126,7 +167,24 @@ def main() -> None:
         required=True,
         help="Recipient shown in the console preview",
     )
+    add_review_base_url(summarize)
     summarize.set_defaults(handler=summarize_command)
+
+    serve_reviews = commands.add_parser(
+        "serve-reviews", help="Serve Interested and Not interested links for short summaries"
+    )
+    serve_reviews.add_argument("--database", type=Path, default=Path("news.sqlite3"))
+    serve_reviews.add_argument("--host", default=DEFAULT_REVIEW_HOST, help="Bind address")
+    serve_reviews.add_argument("--port", type=tcp_port, default=DEFAULT_REVIEW_PORT)
+    serve_reviews.set_defaults(handler=serve_reviews_command)
+
+    review_link = commands.add_parser(
+        "review-link", help="Issue a new link for a short summary awaiting a decision"
+    )
+    review_link.add_argument("--database", type=Path, default=Path("news.sqlite3"))
+    review_link.add_argument("--article-id", type=int, required=True)
+    add_review_base_url(review_link)
+    review_link.set_defaults(handler=review_link_command)
 
     args = parser.parse_args()
     try:
