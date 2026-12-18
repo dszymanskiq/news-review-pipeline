@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .agents import AGENT_COMMANDS, AgentSettings
+from .prompts import DEFAULT_PROMPTS, PromptSettings, load_prompts
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,7 @@ class DiscoverySettings:
     required: tuple[str, ...]
     not_interesting: tuple[str, ...]
     sources: tuple[FeedSource | PageSource, ...]
+    prompts: PromptSettings = DEFAULT_PROMPTS
 
 
 def text_list(value: object, key: str) -> tuple[str, ...]:
@@ -95,6 +97,7 @@ def load_settings(path: Path) -> DiscoverySettings:
             raise ValueError("relevance.interesting must contain at least one topic")
         required = text_list(relevance["required"], "relevance.required")
         excluded = text_list(relevance["not_interesting"], "relevance.not_interesting")
+        prompts = load_prompts(data.get("prompts", {}))
 
         sources: list[FeedSource | PageSource] = []
         names = set()
@@ -158,4 +161,5 @@ def load_settings(path: Path) -> DiscoverySettings:
         required=required,
         not_interesting=excluded,
         sources=tuple(sources),
+        prompts=prompts,
     )

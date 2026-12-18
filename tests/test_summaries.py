@@ -163,14 +163,28 @@ class SummaryTests(unittest.TestCase):
         self.assertIn(self.candidate.source_url, second.args[1])
 
     def test_uses_the_environment_cap_in_the_prompt_and_the_validator(self) -> None:
+        example = Path(__file__).resolve().parents[1] / "news-review.example.toml"
+        config = self.database.with_name("news-review.toml")
+        config.write_text(
+            example.read_text(encoding="utf-8").replace(
+                "[prompts]",
+                '[prompts]\nsummary = """\nDescribe the practical impact.\nUse one supported detail.\n"""',
+                1,
+            ),
+            encoding="utf-8",
+        )
+        settings = load_settings(config)
         with (
             patch.dict(os.environ, {SUMMARY_MAX_CHARS_ENV: "60"}),
             patch("news_review.summaries.run_agent", return_value=MATCH) as agent,
             self.assertRaisesRegex(ValueError, "exceeded 60 characters"),
         ):
-            summarize_next(self.database, self.settings, RECIPIENT)
+            summarize_next(self.database, settings, RECIPIENT)
 
-        self.assertIn("at most 60 characters", agent.call_args.args[1])
+        prompt = agent.call_args.args[1]
+        self.assertTrue(prompt.startswith("Describe the practical impact.\nUse one supported detail."))
+        self.assertIn('{"match":true,"summary":', prompt)
+        self.assertIn("at most 60 characters", prompt)
         with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(
                 connection.execute("SELECT status FROM research_jobs").fetchall(),

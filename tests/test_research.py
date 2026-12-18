@@ -3,6 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -66,6 +67,12 @@ class ResearchWorkerTests(unittest.TestCase):
         record_summary_decision(self.database, url.rsplit("/", 1)[1], "accepted")
 
     def test_only_interested_articles_are_researched_and_saved_once(self) -> None:
+        instructions = replace(
+            self.settings.prompts,
+            research="Explain the impact on offline transcription workflows.",
+            fact_check="Pay particular attention to memory requirements.",
+        )
+        configured = replace(self.settings, prompts=instructions)
         self.query(
             """
             INSERT INTO articles (source_url, canonical_url, title)
@@ -85,7 +92,7 @@ class ResearchWorkerTests(unittest.TestCase):
         ) as agent:
             self.assertIsNone(research_next(self.database, self.settings))
             self.mark_interested()
-            outcome = research_next(self.database, self.settings)
+            outcome = research_next(self.database, configured)
             self.assertIsNone(research_next(self.database, self.settings))
 
         self.assertEqual(agent.call_count, 2)
@@ -94,11 +101,15 @@ class ResearchWorkerTests(unittest.TestCase):
         self.assertEqual(settings, self.settings.agent)
         self.assertTrue(first_call.kwargs["browse"])
         self.assertTrue(audit_call.kwargs["browse"])
+        self.assertTrue(prompt.startswith(instructions.research))
         self.assertIn(ARTICLE, prompt)
         self.assertIn(SUMMARY, prompt)
         self.assertEqual(audit_call.args[0], settings)
-        self.assertIn(ARTICLE + "#benchmarks", audit_call.args[1])
-        self.assertIn("Do not issue search queries", audit_call.args[1])
+        audit_prompt = audit_call.args[1]
+        self.assertTrue(audit_prompt.startswith(instructions.fact_check))
+        self.assertIn(ARTICLE + "#benchmarks", audit_prompt)
+        self.assertIn("Open at most 3", audit_prompt)
+        self.assertIn("Do not issue search queries", audit_prompt)
         self.assertEqual(outcome.article_id, 1)
         self.assertTrue(outcome.report.startswith("## Fact-check report"))
         self.assertIn("## Why it matters", outcome.report)
