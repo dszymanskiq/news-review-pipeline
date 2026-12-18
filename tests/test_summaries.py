@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from news_review.discovery import save_candidates
 from news_review.feeds import Candidate
+from news_review.reviews import get_summary_review
 from news_review.settings import load_settings
 from news_review.summaries import (
     SUMMARY_MAX_CHARS_ENV,
@@ -60,8 +61,11 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("a benchmark with its comparator", prompt)
         self.assertTrue(agent.call_args.kwargs["compact"])
         self.assertFalse(agent.call_args.kwargs["browse"])
+        preview, link = outcome.email.body.split("\n\nReview this summary: ")
+        self.assertEqual(preview, f"{SUMMARY}\n\n{self.candidate.source_url}")
+        self.assertRegex(link, r"^http://127\.0\.0\.1:8765/review/[\w-]{43}$")
         self.assertEqual(
-            outcome.email.body, f"{SUMMARY}\n\n{self.candidate.source_url}"
+            get_summary_review(self.database, link.rsplit("/", 1)[1]).summary, SUMMARY
         )
         self.assertIn(f"To: {RECIPIENT}", outcome.email.preview())
         with closing(sqlite3.connect(self.database)) as connection:
@@ -96,6 +100,9 @@ class SummaryTests(unittest.TestCase):
             )
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM email_outbox").fetchone(), (0,)
+            )
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM summary_review_links").fetchone(), (0,)
             )
 
     def test_invalid_response_leaves_job_retryable_without_delivering_mail(

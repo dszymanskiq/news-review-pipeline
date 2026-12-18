@@ -8,6 +8,11 @@ from uuid import uuid4
 
 from .agents import run_agent
 from .database import initialize_database
+from .reviews import (
+    DEFAULT_REVIEW_BASE_URL,
+    issue_summary_link,
+    validate_review_base_url,
+)
 from .settings import DiscoverySettings
 
 SUMMARY_MAX_CHARS_ENV = "NEWS_REVIEW_SUMMARY_MAX_CHARS"
@@ -164,9 +169,17 @@ def release_claim(
         )
 
 
+def summary_email_body(summary: str, source_url: str, review_url: str) -> str:
+    return f"{summary}\n\n{source_url}\n\nReview this summary: {review_url}"
+
+
 def save_summary(
-    database: Path, job: SummaryJob, summary: str | None, email: ConsoleMessage | None
-) -> None:
+    database: Path,
+    job: SummaryJob,
+    summary: str | None,
+    recipient: str,
+    review_base_url: str,
+) -> ConsoleMessage | None:
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("PRAGMA foreign_keys = ON")
         claimed = connection.execute(
@@ -186,33 +199,76 @@ def save_summary(
             """,
             (
                 summary,
-                "technology" if email else "rejected",
-                "awaiting_summary_review" if email else "filtered_out",
+                "technology" if summary is not None else "rejected",
+                "awaiting_summary_review" if summary is not None else "filtered_out",
                 job.article_id,
             ),
         )
         if updated.rowcount != 1:
             raise ValueError("The article is no longer waiting for a summary")
-        if email is not None:
-            connection.execute(
-                """
-                INSERT INTO email_outbox (delivery_id, article_id, stage, recipient, subject, text_body, driver)
-                VALUES (?, ?, 'summary', ?, ?, ?, 'console')
-                """,
-                (
-                    f"summary-{job.article_id}",
-                    job.article_id,
-                    email.recipient,
-                    email.subject,
-                    email.body,
-                ),
-            )
+        if summary is None:
+            return None
+
+        review_url = issue_summary_link(connection, job.article_id, review_base_url)
+        email = ConsoleMessage(
+            recipient,
+            " ".join(job.title.split()),
+            summary_email_body(summary, job.url, review_url),
+        )
+        connection.execute(
+            """
+            INSERT INTO email_outbox (delivery_id, article_id, stage, recipient, subject, text_body, driver)
+            VALUES (?, ?, 'summary', ?, ?, ?, 'console')
+            """,
+            (
+                f"summary-{job.article_id}",
+                job.article_id,
+                email.recipient,
+                email.subject,
+                email.body,
+            ),
+        )
+        return email
+
+
+def refresh_summary_review_link(
+    database: Path, article_id: int, review_base_url: str
+) -> str:
+    base_url = validate_review_base_url(review_base_url)
+    initialize_database(database)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("BEGIN IMMEDIATE")
+        article = connection.execute(
+            """
+            SELECT short_summary, source_url FROM articles
+            WHERE id = ? AND status = 'awaiting_summary_review' AND short_summary IS NOT NULL
+            """,
+            (article_id,),
+        ).fetchone()
+        if article is None:
+            raise ValueError(f"Article {article_id} is not waiting for summary review")
+        summary, source_url = article
+        review_url = issue_summary_link(connection, article_id, base_url)
+        connection.execute(
+            """
+            UPDATE email_outbox SET text_body = ?
+            WHERE article_id = ? AND stage = 'summary' AND status = 'queued'
+            """,
+            (summary_email_body(summary, source_url, review_url), article_id),
+        )
+        return review_url
 
 
 def summarize_next(
-    database: Path, settings: DiscoverySettings, recipient: str
+    database: Path,
+    settings: DiscoverySettings,
+    recipient: str,
+    *,
+    review_base_url: str = DEFAULT_REVIEW_BASE_URL,
 ) -> SummaryOutcome | None:
     max_characters = summary_character_limit()
+    review_base_url = validate_review_base_url(review_base_url)
     initialize_database(database)
     job = claim_next_summary(database, settings.agent.timeout_seconds + 60)
     if job is None:
@@ -231,15 +287,9 @@ def summarize_next(
             browse=not excerpt_only,
             compact=True,
         )
-        summary = parse_summary(output, max_characters)
-        email = (
-            None
-            if summary is None
-            else ConsoleMessage(
-                recipient, " ".join(job.title.split()), f"{summary}\n\n{job.url}"
-            )
+        email = save_summary(
+            database, job, parse_summary(output, max_characters), recipient, review_base_url
         )
-        save_summary(database, job, summary, email)
     except InsufficientEvidence:
         release_claim(database, job, read_original=excerpt_only)
         if excerpt_only:

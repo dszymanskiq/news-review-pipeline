@@ -6,7 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from news_review.database import initialize_database
-from news_review.migrations import INITIAL_SCHEMA
+from news_review.migrations import INITIAL_SCHEMA, MIGRATIONS
 
 
 class DatabaseTests(unittest.TestCase):
@@ -27,13 +27,21 @@ class DatabaseTests(unittest.TestCase):
         initialize_database(self.path)
 
         with closing(sqlite3.connect(self.path)) as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (3,))
+            self.assertEqual(
+                connection.execute("PRAGMA user_version").fetchone(), (len(MIGRATIONS),)
+            )
             tables = connection.execute(
                 "SELECT name FROM sqlite_schema WHERE type = 'table'"
             )
             self.assertEqual(
                 {name for (name,) in tables},
-                {"articles", "review_decisions", "research_jobs", "email_outbox"},
+                {
+                    "articles",
+                    "review_decisions",
+                    "research_jobs",
+                    "email_outbox",
+                    "summary_review_links",
+                },
             )
             self.assertEqual(
                 connection.execute(
@@ -52,7 +60,9 @@ class DatabaseTests(unittest.TestCase):
             list(pool.map(initialize_database, [self.path, self.path]))
 
         with closing(sqlite3.connect(self.path)) as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (3,))
+            self.assertEqual(
+                connection.execute("PRAGMA user_version").fetchone(), (len(MIGRATIONS),)
+            )
 
     def test_upgrades_existing_schema_without_losing_articles(self) -> None:
         url = "https://example.com/news/article"
@@ -68,7 +78,9 @@ class DatabaseTests(unittest.TestCase):
         initialize_database(self.path)
 
         with closing(sqlite3.connect(self.path)) as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (3,))
+            self.assertEqual(
+                connection.execute("PRAGMA user_version").fetchone(), (len(MIGRATIONS),)
+            )
             self.assertEqual(
                 connection.execute(
                     "SELECT title, source_name, published_at FROM articles"
