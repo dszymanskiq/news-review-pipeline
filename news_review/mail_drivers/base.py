@@ -1,4 +1,3 @@
-import os
 from dataclasses import dataclass
 from email.errors import HeaderParseError
 from email.headerregistry import Address
@@ -11,7 +10,6 @@ from typing import Protocol
 from ..articles import canonical_url
 
 MAIL_TIMEOUT_SECONDS = 30
-MAIL_FROM_ENV = "NEWS_REVIEW_MAIL_FROM"
 
 
 @dataclass(frozen=True)
@@ -40,13 +38,6 @@ class DeliveryRejected(ValueError):
     """The provider did not accept the message, so it can be retried."""
 
 
-def required_env(name: str) -> str:
-    value = os.getenv(name)
-    if not value or not value.strip():
-        raise ValueError(f"Set {name} to use the selected mail driver")
-    return value
-
-
 def mailbox(value: str, label: str) -> str:
     try:
         address = Address(addr_spec=value)
@@ -55,10 +46,6 @@ def mailbox(value: str, label: str) -> str:
     if not address.domain or not address.username:
         raise ValueError(f"{label} must be a single email address")
     return address.addr_spec
-
-
-def configured_sender() -> str:
-    return mailbox(required_env(MAIL_FROM_ENV), MAIL_FROM_ENV)
 
 
 def mime_message(message: OutboxMessage, sender: str) -> EmailMessage:

@@ -1,4 +1,3 @@
-import os
 import sqlite3
 from contextlib import closing
 from http.client import HTTPException
@@ -6,14 +5,14 @@ from pathlib import Path
 from typing import Literal
 
 from .database import initialize_database
-from .mail_drivers import DRIVERS
+from .mail_config import MAIL_DRIVER_ENV as MAIL_DRIVER_ENV
+from .mail_config import MAIL_DRIVER_NAMES as MAIL_DRIVER_NAMES
+from .mail_config import N8N_PASSWORD_ENV as N8N_PASSWORD_ENV
+from .mail_config import N8N_WEBHOOK_ENV as N8N_WEBHOOK_ENV
+from .mail_config import load_mail_driver
 from .mail_drivers.base import MAIL_TIMEOUT_SECONDS, DeliveryRejected, OutboxMessage
 from .mail_drivers.console import preview
-from .mail_drivers.n8n import N8N_PASSWORD_ENV as N8N_PASSWORD_ENV
-from .mail_drivers.n8n import N8N_WEBHOOK_ENV as N8N_WEBHOOK_ENV
 
-MAIL_DRIVER_ENV = "NEWS_REVIEW_MAIL_DRIVER"
-MAIL_DRIVER_NAMES = ", ".join(("console", *DRIVERS))
 EmailStage = Literal["summary", "detail"]
 
 
@@ -108,10 +107,7 @@ def update_delivery(
 def deliver_next(
     database: Path, stage: EmailStage, fallback_recipient: str | None = None
 ) -> str | None:
-    name = os.getenv(MAIL_DRIVER_ENV, "console")
-    if name != "console" and name not in DRIVERS:
-        raise ValueError(f"{MAIL_DRIVER_ENV} must be one of {MAIL_DRIVER_NAMES}")
-    driver = None if name == "console" else DRIVERS[name]()
+    name, driver = load_mail_driver()
     initialize_database(database)
     message = next_message(database, name if driver is not None else None, stage, fallback_recipient)
     if message is None:

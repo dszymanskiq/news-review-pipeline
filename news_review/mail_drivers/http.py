@@ -2,7 +2,7 @@ import json
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .base import MAIL_TIMEOUT_SECONDS, DeliveryRejected, Receipt, required_env
+from .base import MAIL_TIMEOUT_SECONDS, DeliveryRejected, Receipt
 
 REJECTED_REQUESTS = frozenset({400, 401, 403, 404, 405, 413, 415, 422, 429})
 MAX_RESPONSE_BYTES = 65_536
@@ -11,13 +11,6 @@ MAX_RESPONSE_BYTES = 65_536
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
-
-
-def bearer_token(name: str) -> str:
-    token = required_env(name)
-    if not token.isascii() or any(char.isspace() or not char.isprintable() for char in token):
-        raise ValueError(f"{name} must contain a valid bearer token")
-    return token
 
 
 def post_json(

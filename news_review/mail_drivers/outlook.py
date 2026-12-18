@@ -1,12 +1,9 @@
-import os
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
 from .base import DeliveryRejected, OutboxMessage, Receipt, mailbox
-from .http import bearer_token, post_json
+from .http import post_json
 
-OUTLOOK_ACCESS_TOKEN_ENV = "NEWS_REVIEW_OUTLOOK_ACCESS_TOKEN"
-OUTLOOK_MAILBOX_ENV = "NEWS_REVIEW_OUTLOOK_MAILBOX"
 GRAPH_URL = "https://graph.microsoft.com/v1.0"
 
 
@@ -14,13 +11,6 @@ GRAPH_URL = "https://graph.microsoft.com/v1.0"
 class OutlookDriver:
     token: str = field(repr=False)
     sender_mailbox: str | None
-
-    @classmethod
-    def from_env(cls) -> "OutlookDriver":
-        sender = os.getenv(OUTLOOK_MAILBOX_ENV, "").strip() or None
-        if sender in {".", ".."}:
-            raise ValueError(f"{OUTLOOK_MAILBOX_ENV} must be a mailbox address or user ID")
-        return cls(bearer_token(OUTLOOK_ACCESS_TOKEN_ENV), sender)
 
     def send(self, message: OutboxMessage) -> Receipt:
         try:

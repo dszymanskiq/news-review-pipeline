@@ -21,6 +21,9 @@ from news_review.mail import (
     N8N_WEBHOOK_ENV,
     deliver_next,
 )
+from news_review.mail_config import load_mail_driver
+from news_review.mail_drivers.outlook import OutlookDriver
+from news_review.mail_drivers.smtp import SMTPDriver
 
 REPORT = "## Fact-check report\nA finding with <em>literal markup</em>.\n\nhttps://example.com/nova"
 
@@ -96,6 +99,28 @@ class MailTests(unittest.TestCase):
             [("queued",)],
         )
         self.assertEqual(self.query("SELECT * FROM review_decisions"), [])
+
+    def test_environment_loads_only_the_selected_provider_settings(self) -> None:
+        settings = {
+            MAIL_DRIVER_ENV: "outlook",
+            "NEWS_REVIEW_OUTLOOK_ACCESS_TOKEN": "test-outlook-token",
+            "NEWS_REVIEW_MAIL_FROM": "sender@example.com",
+            "NEWS_REVIEW_SMTP_HOST": "smtp.example.com",
+            "NEWS_REVIEW_SMTP_SECURITY": "invalid",
+            "NEWS_REVIEW_SMTP_PORT": "",
+        }
+        with patch.dict(os.environ, settings, clear=True):
+            name, driver = load_mail_driver()
+            self.assertEqual(name, "outlook")
+            self.assertIsInstance(driver, OutlookDriver)
+            os.environ[MAIL_DRIVER_ENV] = "smtp"
+            with self.assertRaisesRegex(ValueError, "NEWS_REVIEW_SMTP_SECURITY"):
+                load_mail_driver()
+            os.environ["NEWS_REVIEW_SMTP_SECURITY"] = "tls"
+            name, driver = load_mail_driver()
+            self.assertEqual(name, "smtp")
+            self.assertIsInstance(driver, SMTPDriver)
+            self.assertEqual(driver.port, 465)
 
     def test_n8n_delivers_the_report_once_and_saves_the_gmail_id(self) -> None:
         received = self.start_webhook(200, {"id": "gmail-123", "threadId": "thread-123"})

@@ -6,7 +6,8 @@ from pathlib import Path
 from .database import initialize_database
 from .discovery import collect_page_articles, save_candidates, select_candidates
 from .feeds import collect_candidates
-from .mail import MAIL_DRIVER_ENV, MAIL_DRIVER_NAMES, deliver_next
+from .mail import deliver_next
+from .mail_config import MAIL_DRIVER_ENV, MAIL_DRIVER_NAMES
 from .mail_drivers.base import mailbox
 from .research import research_next
 from .review_server import ReviewServer
