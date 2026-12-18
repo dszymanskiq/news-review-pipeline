@@ -7,6 +7,7 @@ from pathlib import Path
 from .agents import run_agent
 from .articles import canonical_url
 from .database import initialize_database
+from .fact_check import apply_fact_check, fact_check_prompt
 from .jobs import ArticleJob, claim_next_job, finish_claim, release_claim
 from .settings import DiscoverySettings
 
@@ -124,7 +125,7 @@ def parse_report(output: str) -> str:
     sections = [
         f"## What happened\n{what_happened}",
         f"## Why it matters\n{why_it_matters}",
-        "## Fact check\n" + "\n".join(findings),
+        "## Findings\n" + "\n".join(findings),
     ]
     if questions:
         sections.append(
@@ -150,14 +151,35 @@ def save_report(database: Path, job: ArticleJob, report: str) -> None:
             raise ValueError(f"Article {job.article_id} is no longer waiting for research")
 
 
+def save_draft(database: Path, job: ArticleJob, draft: str) -> None:
+    with closing(sqlite3.connect(database)) as connection, connection:
+        updated = connection.execute(
+            """
+            UPDATE articles SET research_draft = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND status = 'pending_research' AND EXISTS (
+                SELECT 1 FROM research_jobs
+                WHERE id = ? AND status = 'running' AND claim_token = ?
+            )
+            """,
+            (draft, job.article_id, job.job_id, job.token),
+        )
+        if updated.rowcount != 1:
+            raise ValueError(f"Job {job.job_id} is no longer claimed by this worker")
+
+
 def research_next(database: Path, settings: DiscoverySettings) -> ResearchOutcome | None:
     initialize_database(database)
-    job = claim_next_job(database, "research", settings.agent.timeout_seconds + 60)
+    job = claim_next_job(database, "research", 2 * settings.agent.timeout_seconds + 60)
     if job is None:
         return None
 
     try:
-        report = parse_report(run_agent(settings.agent, research_prompt(job), browse=True))
+        draft = job.research_draft
+        if draft is None:
+            draft = parse_report(run_agent(settings.agent, research_prompt(job), browse=True))
+            save_draft(database, job, draft)
+        audit = run_agent(settings.agent, fact_check_prompt(draft, job.url), browse=True)
+        report = apply_fact_check(draft, audit)
         save_report(database, job, report)
     except BaseException:
         release_claim(database, job)
