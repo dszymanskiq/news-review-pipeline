@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -12,7 +13,12 @@ from unittest.mock import patch
 from news_review.discovery import save_candidates
 from news_review.feeds import Candidate
 from news_review.settings import load_settings
-from news_review.summaries import claim_next_summary, parse_summary, summarize_next
+from news_review.summaries import (
+    SUMMARY_MAX_CHARS_ENV,
+    claim_next_summary,
+    parse_summary,
+    summarize_next,
+)
 
 SUMMARY = "Example Labs released a smaller AI model. It runs locally on laptops."
 MATCH = json.dumps({"match": True, "summary": SUMMARY})
@@ -21,6 +27,9 @@ RECIPIENT = "review@example.com"
 
 class SummaryTests(unittest.TestCase):
     def setUp(self) -> None:
+        environment = patch.dict(os.environ, {SUMMARY_MAX_CHARS_ENV: "320"})
+        environment.start()
+        self.addCleanup(environment.stop)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.database = Path(directory.name) / "news.sqlite3"
@@ -47,7 +56,8 @@ class SummaryTests(unittest.TestCase):
         prompt = agent.call_args.args[1]
         self.assertIn(self.candidate.snippet, prompt)
         self.assertNotIn(self.candidate.source_url, prompt)
-        self.assertIn("at most 35 words", prompt)
+        self.assertIn("at most 320 characters", prompt)
+        self.assertIn("a benchmark with its comparator", prompt)
         self.assertTrue(agent.call_args.kwargs["compact"])
         self.assertFalse(agent.call_args.kwargs["browse"])
         self.assertEqual(
@@ -139,13 +149,52 @@ class SummaryTests(unittest.TestCase):
         self.assertTrue(second.kwargs["browse"])
         self.assertIn(self.candidate.source_url, second.args[1])
 
-    def test_rejects_responses_that_exceed_the_word_or_character_cap(self) -> None:
-        for summary in ("AI " * 36, "x" * 241):
+    def test_uses_the_environment_cap_in_the_prompt_and_the_validator(self) -> None:
+        with (
+            patch.dict(os.environ, {SUMMARY_MAX_CHARS_ENV: "60"}),
+            patch("news_review.summaries.run_agent", return_value=MATCH) as agent,
+            self.assertRaisesRegex(ValueError, "exceeded 60 characters"),
+        ):
+            summarize_next(self.database, self.settings, RECIPIENT)
+
+        self.assertIn("at most 60 characters", agent.call_args.args[1])
+        with closing(sqlite3.connect(self.database)) as connection:
+            self.assertEqual(
+                connection.execute("SELECT status FROM research_jobs").fetchall(),
+                [("queued",)],
+            )
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM email_outbox").fetchone(), (0,)
+            )
+
+    def test_accepts_more_than_35_words_when_the_text_fits_the_character_cap(
+        self,
+    ) -> None:
+        summary = (
+            "Nova is an open model for fast speech to text on a laptop. The team says it can run on a "
+            "small GPU with half the RAM of the last model and gets the same score on its main test."
+        )
+        self.assertGreater(len(summary.split()), 35)
+        answer = json.dumps({"match": True, "summary": summary})
+
+        self.assertEqual(parse_summary(answer, len(summary)), summary)
+        with self.assertRaisesRegex(
+            ValueError, f"exceeded {len(summary) - 1} characters"
+        ):
+            parse_summary(answer, len(summary) - 1)
+
+    def test_invalid_environment_cap_fails_before_invoking_the_agent(self) -> None:
+        for value in ("0", "-1", "invalid"):
             with (
-                self.subTest(summary=summary),
-                self.assertRaisesRegex(ValueError, "exceeded"),
+                self.subTest(value=value),
+                patch.dict(os.environ, {SUMMARY_MAX_CHARS_ENV: value}),
+                patch("news_review.summaries.run_agent") as agent,
+                self.assertRaisesRegex(
+                    ValueError, f"{SUMMARY_MAX_CHARS_ENV} must be a positive integer"
+                ),
             ):
-                parse_summary(json.dumps({"match": True, "summary": summary}))
+                summarize_next(self.database, self.settings, RECIPIENT)
+            agent.assert_not_called()
 
     def test_two_workers_do_not_run_the_same_summary_job(self) -> None:
         started, finish = Event(), Event()

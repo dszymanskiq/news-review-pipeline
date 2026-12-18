@@ -9,7 +9,7 @@ from .database import initialize_database
 from .discovery import collect_page_articles, save_candidates, select_candidates
 from .feeds import collect_candidates
 from .settings import load_settings
-from .summaries import summarize_next
+from .summaries import DEFAULT_SUMMARY_MAX_CHARS, SUMMARY_MAX_CHARS_ENV, summarize_next
 
 
 def init_db_command(args: argparse.Namespace) -> None:
@@ -112,7 +112,9 @@ def main() -> None:
     discover.set_defaults(handler=discover_command)
 
     summarize = commands.add_parser(
-        "summarize", help="Summarize one queued article and preview its review email"
+        "summarize",
+        help="Summarize one queued article and preview its review email",
+        epilog=f"Set {SUMMARY_MAX_CHARS_ENV} to change the {DEFAULT_SUMMARY_MAX_CHARS}-character preview cap.",
     )
     summarize.add_argument(
         "--config", type=Path, required=True, help="Path to the TOML configuration"
