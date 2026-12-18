@@ -1,6 +1,7 @@
 import argparse
+import logging
 import sys
-from datetime import date
+from datetime import date, time
 from pathlib import Path
 
 from .database import initialize_database
@@ -11,6 +12,7 @@ from .mail_drivers.base import mailbox
 from .research import research_next
 from .review_server import ReviewServer
 from .reviews import DEFAULT_REVIEW_BASE_URL, DEFAULT_REVIEW_HOST, DEFAULT_REVIEW_PORT
+from .runner import run_pipeline
 from .settings import load_settings
 from .summaries import (
     DEFAULT_SUMMARY_MAX_CHARS,
@@ -57,6 +59,19 @@ def deliver_command(args: argparse.Namespace) -> None:
     print(result if result is not None else f"No {args.stage} emails are ready")
 
 
+def run_command(args: argparse.Namespace) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        run_pipeline(
+            args.database, load_settings(args.config),
+            recipient=args.to, review_base_url=args.review_base_url,
+            review_address=(args.host, args.port), discover_at=args.discover_at,
+            fixed_date=args.date, poll_seconds=args.poll_seconds,
+        )
+    except KeyboardInterrupt:
+        pass
+
+
 def serve_reviews_command(args: argparse.Namespace) -> None:
     initialize_database(args.database)
     with ReviewServer((args.host, args.port), args.database) as server:
@@ -87,6 +102,16 @@ def tcp_port(value: str) -> int:
     if not 1 <= port <= 65535:
         raise argparse.ArgumentTypeError("Enter a port from 1 to 65535")
     return port
+
+
+def discovery_time(value: str) -> time:
+    try:
+        parsed = time.fromisoformat(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("Enter a local time as HH:MM") from error
+    if parsed.strftime("%H:%M") != value:
+        raise argparse.ArgumentTypeError("Enter a local time as HH:MM")
+    return parsed
 
 
 def discover_command(args: argparse.Namespace) -> None:
@@ -184,6 +209,26 @@ def main() -> None:
         "--to", type=email_recipient, help="Fallback address for reports without a summary recipient"
     )
     deliver.set_defaults(handler=deliver_command)
+
+    run = commands.add_parser(
+        "run", help="Run daily discovery, queue processing, email delivery, and the review server"
+    )
+    run.add_argument("--config", type=Path, required=True, help="Path to the TOML configuration")
+    run.add_argument("--database", type=Path, default=Path("news.sqlite3"))
+    run.add_argument("--to", type=email_recipient, required=True)
+    run.add_argument("--host", default=DEFAULT_REVIEW_HOST, help="Review server bind address")
+    run.add_argument("--port", type=tcp_port, default=DEFAULT_REVIEW_PORT)
+    run.add_argument(
+        "--discover-at", type=discovery_time, default=time(8),
+        help="Daily discovery time in the configured timezone (default: 08:00)",
+    )
+    run.add_argument(
+        "--date", type=date.fromisoformat,
+        help="Discover this publication date once instead of running daily discovery",
+    )
+    run.add_argument("--poll-seconds", type=int, choices=range(1, 3601), metavar="SECONDS", default=15)
+    add_review_base_url(run)
+    run.set_defaults(handler=run_command)
 
     serve_reviews = commands.add_parser(
         "serve-reviews", help="Serve Interested and Not interested links for short summaries"

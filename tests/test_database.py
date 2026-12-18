@@ -41,6 +41,7 @@ class DatabaseTests(unittest.TestCase):
                     "research_jobs",
                     "email_outbox",
                     "summary_review_links",
+                    "scheduled_discovery",
                 },
             )
             self.assertEqual(

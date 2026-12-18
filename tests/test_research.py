@@ -11,7 +11,7 @@ from news_review.database import initialize_database
 from news_review.fact_check import apply_fact_check, fact_check_prompt
 from news_review.jobs import claim_next_job
 from news_review.mail_drivers.base import email_html
-from news_review.migrations import MIGRATIONS
+from news_review.migrations import MIGRATIONS, RESEARCH_FACT_CHECK
 from news_review.research import parse_report, research_next, save_draft, save_report
 from news_review.reviews import DEFAULT_REVIEW_BASE_URL, record_summary_decision
 from news_review.settings import load_settings
@@ -265,10 +265,11 @@ class ResearchWorkerTests(unittest.TestCase):
         self.database = self.database.with_name("previous.sqlite3")
         draft = parse_report(RESEARCH_ANSWER).replace("## Findings", "## Fact check")
         with closing(sqlite3.connect(self.database)) as connection, connection:
-            for migration in MIGRATIONS[:-1]:
+            previous_version = MIGRATIONS.index(RESEARCH_FACT_CHECK)
+            for migration in MIGRATIONS[:previous_version]:
                 for statement in migration:
                     connection.execute(statement)
-            connection.execute(f"PRAGMA user_version = {len(MIGRATIONS) - 1}")
+            connection.execute(f"PRAGMA user_version = {previous_version}")
             connection.execute(
                 """
                 INSERT INTO articles (source_url, canonical_url, title, status, detailed_report)

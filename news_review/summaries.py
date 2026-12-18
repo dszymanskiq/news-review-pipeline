@@ -207,6 +207,7 @@ def summarize_next(
     recipient: str,
     *,
     review_base_url: str = DEFAULT_REVIEW_BASE_URL,
+    retry_seconds: int = 0,
 ) -> SummaryOutcome | None:
     max_characters = summary_character_limit()
     review_base_url = validate_review_base_url(review_base_url)
@@ -232,13 +233,13 @@ def summarize_next(
             database, job, parse_summary(output, max_characters), recipient, review_base_url
         )
     except InsufficientEvidence:
-        release_claim(database, job, read_original=excerpt_only)
+        release_claim(database, job, read_original=excerpt_only, retry_seconds=retry_seconds)
         if excerpt_only:
             raise ValueError(
                 "The feed excerpt was inconclusive. The next run will read the original article."
             ) from None
         raise
     except BaseException:
-        release_claim(database, job)
+        release_claim(database, job, retry_seconds=retry_seconds)
         raise
     return SummaryOutcome(job.article_id, email)

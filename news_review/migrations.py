@@ -117,10 +117,22 @@ RESEARCH_FACT_CHECK = (
     """,
 )
 
+SCHEDULED_DISCOVERY = (
+    """
+    CREATE TABLE scheduled_discovery (
+        publication_date TEXT PRIMARY KEY NOT NULL,
+        claim_token TEXT,
+        available_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        completed_at TEXT
+    )
+    """,
+)
+
 MIGRATIONS = (
     INITIAL_SCHEMA,
     DISCOVERY_METADATA,
     SUMMARY_JOBS,
     SUMMARY_REVIEW_LINKS,
     RESEARCH_FACT_CHECK,
+    SCHEDULED_DISCOVERY,
 )
