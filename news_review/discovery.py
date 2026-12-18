@@ -1,16 +1,81 @@
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import closing
-from datetime import UTC, date, datetime
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from .agents import run_agent
 from .articles import Article, canonical_url
 from .database import initialize_database
-from .feeds import Candidate
+from .feeds import Candidate, collect_candidates
 from .settings import DiscoverySettings, PageSource
+
+
+@dataclass(frozen=True)
+class DiscoveryResult:
+    target_date: date
+    feed_candidates: tuple[Candidate, ...]
+    page_sources: tuple[PageSource, ...]
+    pages_read: int = 0
+    page_matches: int = 0
+    articles: tuple[Article, ...] = ()
+    inserted: int = 0
+
+
+def discover_articles(
+    database: Path,
+    settings: DiscoverySettings,
+    *,
+    target_date: date | None = None,
+    preview: bool = False,
+    on_warning: Callable[[str], None] | None = None,
+) -> DiscoveryResult:
+    """Find and queue articles for one publication date, defaulting to local yesterday."""
+    target = target_date if target_date is not None else (
+        datetime.now(settings.timezone).date() - timedelta(days=1)
+    )
+    items, page_sources, feed_failures = collect_candidates(settings, target)
+    if on_warning is not None:
+        for failure in feed_failures:
+            on_warning(f"Feed failed: {failure}")
+
+    if preview:
+        if len(feed_failures) == len(settings.sources):
+            raise ValueError("No configured feed could be read")
+        return DiscoveryResult(target, tuple(items), tuple(page_sources))
+
+    page_articles, page_failures = collect_page_articles(settings, target, page_sources)
+    if on_warning is not None:
+        for failure in page_failures:
+            on_warning(f"Page scan failed: {failure}")
+    if len(feed_failures) + len(page_failures) == len(settings.sources):
+        raise ValueError("No configured news source could be read")
+
+    try:
+        feed_articles = select_candidates(settings, target, items)
+    except ValueError as error:
+        if len(page_failures) == len(page_sources):
+            raise
+        if on_warning is not None:
+            on_warning(f"Feed selection failed: {error}")
+        feed_articles = []
+
+    unique = {}
+    for article in [*page_articles, *feed_articles]:
+        unique.setdefault(article.canonical_url, article)
+    selected = tuple(unique.values())[: settings.max_candidates]
+    return DiscoveryResult(
+        target_date=target,
+        feed_candidates=tuple(items),
+        page_sources=tuple(page_sources),
+        pages_read=len(page_sources) - len(page_failures),
+        page_matches=len(page_articles),
+        articles=selected,
+        inserted=save_candidates(database, selected) if selected else 0,
+    )
 
 
 def editorial_rules(settings: DiscoverySettings) -> str:

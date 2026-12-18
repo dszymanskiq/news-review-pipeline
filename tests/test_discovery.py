@@ -8,13 +8,13 @@ import unittest
 from argparse import Namespace
 from contextlib import closing, redirect_stdout
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import patch
 
 from news_review.__main__ import discover_command
 from news_review.articles import canonical_url
-from news_review.discovery import parse_page_results, select_candidates
+from news_review.discovery import discover_articles, parse_page_results, select_candidates
 from news_review.feeds import (
     collect_candidates,
     discover_page_feed,
@@ -233,6 +233,41 @@ print(json.dumps({'selected_ids': [1]}))
         self.assertEqual(
             [item.title for item in items], ["New AI model benchmark", "Another topic"]
         )
+
+    def test_callable_defaults_to_yesterday_in_the_configured_timezone(self) -> None:
+        with (
+            patch("news_review.discovery.datetime") as clock,
+            patch("news_review.feeds.fetch_feed", return_value=self.items),
+            patch("news_review.discovery.run_agent") as agent,
+        ):
+            clock.now.return_value = datetime(
+                2026, 12, 17, 0, 30, tzinfo=self.settings.timezone
+            )
+            result = discover_articles(self.database, self.settings, preview=True)
+
+        clock.now.assert_called_once_with(self.settings.timezone)
+        agent.assert_not_called()
+        self.assertEqual(result.target_date, TARGET)
+        self.assertEqual(len(result.feed_candidates), 2)
+        self.assertFalse(self.database.exists())
+
+    def test_callable_queues_articles_for_an_explicit_publication_date(self) -> None:
+        target = date(2026, 12, 17)
+        with (
+            patch("news_review.feeds.fetch_feed", return_value=self.items),
+            patch("news_review.discovery.run_agent", return_value='{"selected_ids":[1]}') as agent,
+        ):
+            result = discover_articles(self.database, self.settings, target_date=target)
+
+        self.assertEqual(result.target_date, target)
+        self.assertEqual(result.inserted, 1)
+        self.assertEqual([article.title for article in result.articles], ["Outside the window"])
+        self.assertIn(target.isoformat(), agent.call_args.args[1])
+        with closing(sqlite3.connect(self.database)) as connection:
+            self.assertEqual(
+                connection.execute("SELECT kind, status FROM research_jobs").fetchall(),
+                [("summarize", "queued")],
+            )
 
     def test_custom_agent_gets_editorial_rules_and_rerun_does_not_duplicate_jobs(
         self,
