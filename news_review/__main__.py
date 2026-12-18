@@ -1,14 +1,13 @@
 import argparse
 import sys
 from datetime import date, datetime, timedelta
-from email.errors import HeaderParseError
-from email.headerregistry import Address
 from pathlib import Path
 
 from .database import initialize_database
 from .discovery import collect_page_articles, save_candidates, select_candidates
 from .feeds import collect_candidates
-from .mail import MAIL_DRIVER_ENV, deliver_next
+from .mail import MAIL_DRIVER_ENV, MAIL_DRIVER_NAMES, deliver_next
+from .mail_drivers.base import mailbox
 from .research import research_next
 from .review_server import ReviewServer
 from .reviews import DEFAULT_REVIEW_BASE_URL, DEFAULT_REVIEW_HOST, DEFAULT_REVIEW_PORT
@@ -28,12 +27,9 @@ def init_db_command(args: argparse.Namespace) -> None:
 
 def email_recipient(value: str) -> str:
     try:
-        address = Address(addr_spec=value)
-    except (ValueError, HeaderParseError) as error:
+        return mailbox(value, "Recipient")
+    except ValueError as error:
         raise argparse.ArgumentTypeError("Enter one email address") from error
-    if not address.domain or not address.username:
-        raise argparse.ArgumentTypeError("Enter one email address")
-    return address.addr_spec
 
 
 def summarize_command(args: argparse.Namespace) -> None:
@@ -197,7 +193,7 @@ def main() -> None:
     deliver = commands.add_parser(
         "deliver",
         help="Preview or deliver one queued email",
-        epilog=f"Set {MAIL_DRIVER_ENV}=n8n to send through the configured n8n webhook.",
+        epilog=f"{MAIL_DRIVER_ENV} choices are {MAIL_DRIVER_NAMES}. See .env.example for settings.",
     )
     deliver.add_argument("--database", type=Path, default=Path("news.sqlite3"))
     deliver.add_argument("--stage", choices=("detail", "summary"), default="detail")

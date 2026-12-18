@@ -7,8 +7,7 @@ timeout_seconds = 120
 # command = ["/path/to/your-agent-wrapper"]
 
 # Set NEWS_REVIEW_SUMMARY_MAX_CHARS in the environment to change the 320-character preview cap.
-# news-review deliver previews locally by default. To send through n8n, set
-# NEWS_REVIEW_MAIL_DRIVER=n8n, NEWS_REVIEW_N8N_WEBHOOK_URL and NEWS_REVIEW_N8N_PASSWORD.
+# news-review deliver uses NEWS_REVIEW_MAIL_DRIVER. See .env.example for provider settings.
 
 [discovery]
 # Search yesterday's news in this timezone. Override the date with --date.
