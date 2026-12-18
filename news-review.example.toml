@@ -40,8 +40,8 @@ not_interesting = [
 # to the audience and include the strongest supporting detail.
 # """
 # research = """
-# Write an in-depth English report. Cover the facts, context, meaningful comparisons,
-# practical implications, and trade-offs. Develop each angle with sourced details.
+# Write a 1,000 to 1,500 word English report. Group the strongest context, comparisons,
+# practical implications, and trade-offs into two or three sections with sourced details.
 # """
 # fact_check = "Verify dates, benchmarks, prices, availability, and quotes against the cited sources."
 
