@@ -18,14 +18,30 @@ For an AI model, that could be a benchmark with its comparator, a concrete use c
 Pick the detail that fits the story. Keep figures, baselines, and caveats when they change the takeaway.
 Accept clear matches. Exclude only clear conflicts with the editorial rules."""
 
-    research: str = """Research this news story and write a focused English brief for an episode editor.
-Open the original article and check its most important claims against the best available evidence.
-Prefer primary documents, technical reports, datasets, or original announcements. Seek credible
-independent corroboration where it matters. If the article is inaccessible, use credible alternatives
-about the same event and state the limitation.
-Explain what changed and why it matters in practice. For a benchmark worth including, name the
-test, value, comparator and any difference in setup that affects the comparison. Use a concrete
-use case or trade-off when it better explains the story. Keep material caveats and open questions."""
+    research: str = """Write an in-depth English report an episode editor can use to cover this story.
+Lead with what happened and why it matters. Follow with the main facts and develop the important
+angles in separate sections. Aim for roughly 1,800 to 2,500 words when the evidence supports it.
+Use fewer words when the evidence is limited. Every section should add information.
+
+Open the original article. Follow its references to primary sources such as technical reports,
+model cards, documentation, datasets, or announcements. Look for credible independent evaluations
+or coverage where they can corroborate, qualify, or challenge the original story. If the original
+is inaccessible, use credible sources about the same event and state the limitation. List the
+sources most important to checking the report first.
+
+Choose the sections that fit the story:
+- Context and comparisons: explain what existed before, what changed, and how the closest
+  alternatives compare. For meaningful benchmarks, give scores, baselines, test conditions, and
+  who ran the evaluation. Explain which differences affect the comparison.
+- How it works: explain the mechanism, workflow, or design choices and why they matter.
+- Practical and business implications: explain who can use it, for which concrete tasks, and
+  under what constraints. Include relevant pricing, availability, licensing, or deployment costs.
+- Perspectives and trade-offs: explain the strongest evidence for the announcement's significance,
+  the strongest caveats, and the circumstances that would change the conclusion. Attribute views
+  to their sources. Label your own analysis as an inference.
+
+Develop each angle with specific evidence and explain why it matters. Cover material limitations,
+missing measurements, and open questions without guessing or padding the report."""
 
     fact_check: str = """Audit this English research draft written by a different agent.
 Check only error-prone facts, including numbers, dates, benchmarks, prices, availability,

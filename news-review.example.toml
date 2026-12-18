@@ -39,7 +39,10 @@ not_interesting = [
 # Write a short English preview for a video editor. Lead with the change that matters most
 # to the audience and include the strongest supporting detail.
 # """
-# research = "Write an English brief on what changed, practical implications, and material caveats."
+# research = """
+# Write an in-depth English report. Cover the facts, context, meaningful comparisons,
+# practical implications, and trade-offs. Develop each angle with sourced details.
+# """
 # fact_check = "Verify dates, benchmarks, prices, availability, and quotes against the cited sources."
 
 # Set both URLs to try the known feed first, with the news page as a fallback.

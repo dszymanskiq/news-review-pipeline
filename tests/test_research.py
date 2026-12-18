@@ -10,6 +10,7 @@ from unittest.mock import patch
 from news_review.database import initialize_database
 from news_review.fact_check import apply_fact_check
 from news_review.jobs import claim_next_job
+from news_review.mail_drivers.base import email_html
 from news_review.migrations import MIGRATIONS
 from news_review.research import parse_report, research_next, save_draft, save_report
 from news_review.reviews import DEFAULT_REVIEW_BASE_URL, record_summary_decision
@@ -228,6 +229,37 @@ class ResearchWorkerTests(unittest.TestCase):
         sources = [{"title": "Unusable URL", "url": "file:///tmp/notes"}]
         with self.assertRaisesRegex(ValueError, "valid HTTP URL"):
             parse_report(json.dumps(dict(REPORT_JSON, sources=sources)))
+
+    def test_detailed_sections_keep_citations_through_audit_and_email(self) -> None:
+        finding = {
+            "assessment": "reported",
+            "detail": "Nova can run on a device with 2 GB of RAM.",
+            "source_ids": [1],
+        }
+        sections = [{"title": "Deployment trade-offs", "findings": [finding]}]
+        response = dict(REPORT_JSON, sections=sections)
+        draft = parse_report(json.dumps(response))
+        audit = {
+            "sources_read": [1],
+            "sources_unavailable": [],
+            "issues": [
+                {
+                    "kind": "error",
+                    "claim": "2 GB of RAM",
+                    "reason": "The release notes give a higher requirement.",
+                    "replacement": "4 GB of RAM",
+                    "source_ids": [1],
+                },
+            ],
+        }
+        body = email_html(apply_fact_check(draft, json.dumps(audit)))
+        self.assertIn("<h2>Deployment trade-offs</h2>", body)
+        self.assertIn("Nova can run on a device with 4 GB of RAM. [1]", body)
+        self.assertIn(f'href="{ARTICLE}#benchmarks"', body)
+
+        finding["source_ids"] = [2]
+        with self.assertRaisesRegex(ValueError, "invalid source references"):
+            parse_report(json.dumps(response))
 
     def test_migration_queues_previous_unreviewed_report_for_audit(self) -> None:
         self.database = self.database.with_name("previous.sqlite3")
