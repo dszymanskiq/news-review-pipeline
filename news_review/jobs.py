@@ -19,6 +19,7 @@ class ArticleJob:
     published_at: str | None
     excerpt: str | None
     short_summary: str | None
+    research_draft: str | None
     read_original: bool
     token: str
 
@@ -31,7 +32,7 @@ def claim_next_job(
         row = connection.execute(
             """
             SELECT j.id, a.id, a.source_url, a.title, a.source_name, a.published_at,
-                a.source_excerpt, a.short_summary, j.read_original
+                a.source_excerpt, a.short_summary, a.research_draft, j.read_original
             FROM research_jobs AS j JOIN articles AS a ON a.id = j.article_id
             WHERE j.kind = ? AND a.status = ? AND (
                 (j.status = 'queued' AND j.available_at <= CURRENT_TIMESTAMP)

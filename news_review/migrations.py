@@ -88,4 +88,39 @@ SUMMARY_REVIEW_LINKS = (
     """,
 )
 
-MIGRATIONS = (INITIAL_SCHEMA, DISCOVERY_METADATA, SUMMARY_JOBS, SUMMARY_REVIEW_LINKS)
+RESEARCH_FACT_CHECK = (
+    "ALTER TABLE articles ADD COLUMN research_draft TEXT",
+    """
+    UPDATE articles
+    SET research_draft = detailed_report, detailed_report = NULL,
+        status = 'pending_research', updated_at = CURRENT_TIMESTAMP
+    WHERE status = 'awaiting_detail_review' AND detailed_report IS NOT NULL
+        AND EXISTS (
+            SELECT 1 FROM research_jobs AS j
+            WHERE j.article_id = articles.id AND j.kind = 'research' AND j.status = 'succeeded'
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM review_decisions AS d
+            WHERE d.article_id = articles.id AND d.stage = 'detail'
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM email_outbox AS e
+            WHERE e.article_id = articles.id AND e.stage = 'detail'
+        )
+    """,
+    """
+    UPDATE research_jobs
+    SET status = 'queued', claim_token = NULL, claim_until = NULL, available_at = CURRENT_TIMESTAMP
+    WHERE kind = 'research' AND status = 'succeeded' AND article_id IN (
+        SELECT id FROM articles WHERE status = 'pending_research' AND research_draft IS NOT NULL
+    )
+    """,
+)
+
+MIGRATIONS = (
+    INITIAL_SCHEMA,
+    DISCOVERY_METADATA,
+    SUMMARY_JOBS,
+    SUMMARY_REVIEW_LINKS,
+    RESEARCH_FACT_CHECK,
+)

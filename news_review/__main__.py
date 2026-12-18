@@ -180,7 +180,7 @@ def main() -> None:
     summarize.set_defaults(handler=summarize_command)
 
     research = commands.add_parser(
-        "research", help="Research one Interested story and save its English report"
+        "research", help="Research and fact-check one Interested story"
     )
     research.add_argument(
         "--config", type=Path, required=True, help="Path to the TOML configuration"
