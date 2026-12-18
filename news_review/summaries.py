@@ -4,10 +4,10 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from uuid import uuid4
 
 from .agents import run_agent
 from .database import initialize_database
+from .jobs import ArticleJob, claim_next_job, finish_claim, release_claim
 from .reviews import (
     DEFAULT_REVIEW_BASE_URL,
     issue_summary_link,
@@ -23,18 +23,6 @@ MIN_EXCERPT_WORDS = 20
 
 class InsufficientEvidence(ValueError):
     """The agent could not establish the story from its available evidence."""
-
-
-@dataclass(frozen=True)
-class SummaryJob:
-    job_id: int
-    article_id: int
-    url: str
-    title: str
-    excerpt: str | None
-    published_at: str | None
-    read_original: bool
-    token: str
 
 
 @dataclass(frozen=True)
@@ -68,7 +56,7 @@ def summary_character_limit() -> int:
 
 def summary_prompt(
     settings: DiscoverySettings,
-    job: SummaryJob,
+    job: ArticleJob,
     *,
     excerpt_only: bool,
     max_characters: int,
@@ -126,47 +114,8 @@ def parse_summary(output: str, max_characters: int) -> str | None:
     return summary
 
 
-def claim_next_summary(database: Path, lease_seconds: int) -> SummaryJob | None:
-    with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute("BEGIN IMMEDIATE")
-        row = connection.execute(
-            """
-            SELECT j.id, a.id, a.source_url, a.title, a.source_excerpt, a.published_at, j.read_original
-            FROM research_jobs AS j JOIN articles AS a ON a.id = j.article_id
-            WHERE j.kind = 'summarize' AND a.status = 'pending_summary' AND (
-                (j.status = 'queued' AND j.available_at <= CURRENT_TIMESTAMP)
-                OR (j.status = 'running' AND j.claim_until <= CAST(strftime('%s', 'now') AS INTEGER))
-            )
-            ORDER BY j.id
-            LIMIT 1
-            """
-        ).fetchone()
-        if row is None:
-            return None
-        token = uuid4().hex
-        connection.execute(
-            """
-            UPDATE research_jobs
-            SET status = 'running', claim_token = ?, claim_until = CAST(strftime('%s', 'now') AS INTEGER) + ?
-            WHERE id = ?
-            """,
-            (token, lease_seconds, row[0]),
-        )
-        return SummaryJob(*row, token)
-
-
-def release_claim(
-    database: Path, job: SummaryJob, *, read_original: bool = False
-) -> None:
-    with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute(
-            """
-            UPDATE research_jobs SET status = 'queued', claim_token = NULL, claim_until = NULL,
-                read_original = MAX(read_original, ?)
-            WHERE id = ? AND status = 'running' AND claim_token = ?
-            """,
-            (read_original, job.job_id, job.token),
-        )
+def claim_next_summary(database: Path, lease_seconds: int) -> ArticleJob | None:
+    return claim_next_job(database, "summarize", lease_seconds)
 
 
 def summary_email_body(summary: str, source_url: str, review_url: str) -> str:
@@ -179,22 +128,14 @@ def summary_email_body(summary: str, source_url: str, review_url: str) -> str:
 
 def save_summary(
     database: Path,
-    job: SummaryJob,
+    job: ArticleJob,
     summary: str | None,
     recipient: str,
     review_base_url: str,
 ) -> ConsoleMessage | None:
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("PRAGMA foreign_keys = ON")
-        claimed = connection.execute(
-            """
-            UPDATE research_jobs SET status = 'succeeded', claim_token = NULL, claim_until = NULL
-            WHERE id = ? AND status = 'running' AND claim_token = ?
-            """,
-            (job.job_id, job.token),
-        )
-        if claimed.rowcount != 1:
-            raise ValueError("The summary job was picked up by another worker")
+        finish_claim(connection, job)
         updated = connection.execute(
             """
             UPDATE articles
