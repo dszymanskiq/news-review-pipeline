@@ -8,6 +8,7 @@ from pathlib import Path
 from .database import initialize_database
 from .discovery import collect_page_articles, save_candidates, select_candidates
 from .feeds import collect_candidates
+from .mail import MAIL_DRIVER_ENV, deliver_next
 from .research import research_next
 from .review_server import ReviewServer
 from .reviews import DEFAULT_REVIEW_BASE_URL, DEFAULT_REVIEW_HOST, DEFAULT_REVIEW_PORT
@@ -53,6 +54,11 @@ def research_command(args: argparse.Namespace) -> None:
         print("No research jobs are ready")
     else:
         print(f"Saved research for article {result.article_id}\n\n{result.report}")
+
+
+def deliver_command(args: argparse.Namespace) -> None:
+    result = deliver_next(args.database, args.stage, args.to)
+    print(result if result is not None else f"No {args.stage} emails are ready")
 
 
 def serve_reviews_command(args: argparse.Namespace) -> None:
@@ -187,6 +193,18 @@ def main() -> None:
     )
     research.add_argument("--database", type=Path, default=Path("news.sqlite3"))
     research.set_defaults(handler=research_command)
+
+    deliver = commands.add_parser(
+        "deliver",
+        help="Preview or deliver one queued email",
+        epilog=f"Set {MAIL_DRIVER_ENV}=n8n to send through the configured n8n webhook.",
+    )
+    deliver.add_argument("--database", type=Path, default=Path("news.sqlite3"))
+    deliver.add_argument("--stage", choices=("detail", "summary"), default="detail")
+    deliver.add_argument(
+        "--to", type=email_recipient, help="Fallback address for reports without a summary recipient"
+    )
+    deliver.set_defaults(handler=deliver_command)
 
     serve_reviews = commands.add_parser(
         "serve-reviews", help="Serve Interested and Not interested links for short summaries"

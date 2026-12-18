@@ -73,6 +73,13 @@ class ResearchWorkerTests(unittest.TestCase):
             """
         )
         self.query("INSERT INTO research_jobs (article_id, kind) VALUES (2, 'summarize')")
+        self.query(
+            """
+            INSERT INTO email_outbox
+                (delivery_id, article_id, stage, recipient, subject, text_body, driver)
+            VALUES ('summary-1', 1, 'summary', 'review@example.com', 'Nova', 'Summary', 'console')
+            """
+        )
         with patch(
             "news_review.research.run_agent", side_effect=[RESEARCH_ANSWER, AUDIT_ANSWER]
         ) as agent:
@@ -106,6 +113,12 @@ class ResearchWorkerTests(unittest.TestCase):
         self.assertEqual(
             self.query("SELECT kind, status FROM research_jobs ORDER BY id"),
             [("summarize", "queued"), ("research", "succeeded")],
+        )
+        self.assertEqual(
+            self.query(
+                "SELECT delivery_id, recipient, text_body, status FROM email_outbox WHERE stage = 'detail'"
+            ),
+            [("detail-1", "review@example.com", outcome.report, "queued")],
         )
 
     def test_unusable_output_and_agent_failure_leave_research_retryable(self) -> None:
