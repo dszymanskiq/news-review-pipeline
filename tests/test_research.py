@@ -8,8 +8,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from news_review.database import initialize_database
-from news_review.fact_check import apply_fact_check
+from news_review.fact_check import apply_fact_check, fact_check_prompt
 from news_review.jobs import claim_next_job
+from news_review.mail_drivers.base import email_html
 from news_review.migrations import MIGRATIONS
 from news_review.research import parse_report, research_next, save_draft, save_report
 from news_review.reviews import DEFAULT_REVIEW_BASE_URL, record_summary_decision
@@ -229,6 +230,37 @@ class ResearchWorkerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "valid HTTP URL"):
             parse_report(json.dumps(dict(REPORT_JSON, sources=sources)))
 
+    def test_detailed_sections_keep_citations_through_audit_and_email(self) -> None:
+        finding = {
+            "assessment": "reported",
+            "detail": "Nova can run on a device with 2 GB of RAM.",
+            "source_ids": [1],
+        }
+        sections = [{"title": "Deployment trade-offs", "findings": [finding]}]
+        response = dict(REPORT_JSON, sections=sections)
+        draft = parse_report(json.dumps(response))
+        audit = {
+            "sources_read": [1],
+            "sources_unavailable": [],
+            "issues": [
+                {
+                    "kind": "error",
+                    "claim": "2 GB of RAM",
+                    "reason": "The release notes give a higher requirement.",
+                    "replacement": "4 GB of RAM",
+                    "source_ids": [1],
+                },
+            ],
+        }
+        body = email_html(apply_fact_check(draft, json.dumps(audit)))
+        self.assertIn("<h2>Deployment trade-offs</h2>", body)
+        self.assertIn("Nova can run on a device with 4 GB of RAM. [1]", body)
+        self.assertIn(f'href="{ARTICLE}#benchmarks"', body)
+
+        finding["source_ids"] = [2]
+        with self.assertRaisesRegex(ValueError, "invalid source references"):
+            parse_report(json.dumps(response))
+
     def test_migration_queues_previous_unreviewed_report_for_audit(self) -> None:
         self.database = self.database.with_name("previous.sqlite3")
         draft = parse_report(RESEARCH_ANSWER).replace("## Findings", "## Fact check")
@@ -333,3 +365,59 @@ class FactCheckTests(unittest.TestCase):
             apply_fact_check(
                 self.draft, '{"sources_read":[1,2],"sources_unavailable":[3,4],"issues":[]}'
             )
+
+    def test_only_confirmed_findings_are_verified_with_the_auditors_citations(self) -> None:
+        draft = self.draft.replace(
+            "- Reported claim — " + REPORT_JSON["findings"][0]["detail"],
+            "- Verified — The model card lists an audio encoder.",
+        )
+        draft = draft.replace("Uncertain — Results", "Verified — Results")
+        audit = {
+            "sources_read": [2],
+            "sources_unavailable": [],
+            "confirmations": [{"finding_id": 1, "source_ids": [2]}],
+            "issues": [],
+        }
+        report = apply_fact_check(draft, json.dumps(audit))
+        self.assertIn("Confirmed 1 finding against cited sources.", report)
+        self.assertIn("- Verified — The model card lists an audio encoder. [2]", report)
+        self.assertIn("- Results on longer recordings are unclear. [1]", report)
+        self.assertNotIn("Verified — Results", report)
+
+    def test_confirmation_requires_an_eligible_finding_and_a_read_source(self) -> None:
+        draft = self.draft.replace("Uncertain — Results", "Verified — Results")
+        prompt = fact_check_prompt(draft, ARTICLE)
+        self.assertIn("[Finding 1] Verified — Results", prompt)
+        self.assertNotIn("[Finding 1] Reported claim", prompt)
+        self.assertNotIn("[Finding 2]", prompt)
+        for confirmation, message in (
+            ({"finding_id": 2, "source_ids": [1]}, "eligible finding"),
+            ({"finding_id": 1, "source_ids": [2]}, "invalid source references"),
+            ({"finding_id": 1, "source_ids": []}, "at least one source"),
+        ):
+            with self.subTest(confirmation=confirmation):
+                audit = {
+                    "sources_read": [1],
+                    "sources_unavailable": [2],
+                    "confirmations": [confirmation],
+                    "issues": [],
+                }
+                with self.assertRaisesRegex(ValueError, message):
+                    apply_fact_check(draft, json.dumps(audit))
+
+    def test_a_confirmation_for_a_disputed_finding_is_ignored(self) -> None:
+        draft = self.draft.replace("Reported claim —", "Verified —")
+        audit = {
+            "sources_read": [1, 2],
+            "sources_unavailable": [],
+            "confirmations": [{"finding_id": 1, "source_ids": [2]}],
+            "issues": [{
+                "kind": "missing_source",
+                "claim": "half the memory use",
+                "reason": "The release notes give no memory comparison.",
+                "source_ids": [1],
+            }],
+        }
+        report = apply_fact_check(draft, json.dumps(audit))
+        self.assertIn("half the memory use [unconfirmed]", report)
+        self.assertNotIn("- Verified — ", report)

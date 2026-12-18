@@ -39,8 +39,11 @@ not_interesting = [
 # Write a short English preview for a video editor. Lead with the change that matters most
 # to the audience and include the strongest supporting detail.
 # """
-# research = "Write an English brief on what changed, practical implications, and material caveats."
-# fact_check = "Verify dates, benchmarks, prices, availability, and quotes against the cited sources."
+# research = """
+# Write a 1,000 to 1,500 word English report. Group the strongest context, comparisons,
+# practical implications, and trade-offs into two or three sections with sourced details.
+# """
+# fact_check = "Confirm the findings that drive the story and cite the records or measurements that support them."
 
 # Set both URLs to try the known feed first, with the news page as a fallback.
 # A page_url alone also lets Python discover a feed advertised by the page.
