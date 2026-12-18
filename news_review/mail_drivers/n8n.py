@@ -13,9 +13,9 @@ class N8nDriver:
         _, body = post_json(
             self.url,
             {
-                "to": message.recipient,
-                "title": message.subject,
-                "message": message.as_html(),
+                "recipient": message.recipient,
+                "subject": message.subject,
+                "html_body": message.as_html(),
                 "password": self.password,
             },
             provider="n8n",
