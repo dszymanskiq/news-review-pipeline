@@ -12,7 +12,7 @@ DEFAULT_REVIEW_HOST = "127.0.0.1"
 DEFAULT_REVIEW_PORT = 8765
 DEFAULT_REVIEW_BASE_URL = f"http://{DEFAULT_REVIEW_HOST}:{DEFAULT_REVIEW_PORT}"
 REVIEW_LINK_LIFETIME_SECONDS = 7 * 24 * 60 * 60
-REVIEW_PATH = re.compile(r"/review/([A-Za-z0-9_-]{43})")
+REVIEW_PATH = re.compile(r"/review/([A-Za-z0-9_-]{43})(?:/(accept|decline))?")
 ReviewDecision = Literal["accepted", "declined"]
 
 

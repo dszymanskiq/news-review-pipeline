@@ -89,7 +89,7 @@ class SummaryReviewTests(unittest.TestCase):
         self.assertEqual(self.query("SELECT kind, status FROM research_jobs"), [("research", "queued")])
 
     def test_declined_article_stays_declined_without_starting_research(self) -> None:
-        result = self.request("POST", "declined")
+        result = self.request("POST", "declined", path=f"{self.path}/decline")
         self.assertEqual(result[0], 200)
         self.assertIn("Declined.", result[1])
         self.assertEqual(self.request("POST", "accepted"), result)
@@ -98,10 +98,31 @@ class SummaryReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "is not waiting for summary review"):
             refresh_summary_review_link(self.database, 1, self.base_url)
 
+    def test_email_actions_open_only_the_selected_confirmation_without_deciding(self) -> None:
+        accept = f"{self.path}/accept"
+        decline = f"{self.path}/decline"
+        for path, label in ((accept, "Confirm acceptance"), (decline, "Confirm decline")):
+            with self.subTest(path=path):
+                self.assertEqual(self.request("HEAD", path=path), (200, ""))
+                status, page = self.request("GET", path=path)
+                self.assertEqual(status, 200)
+                self.assertIn(f">{label}</button>", page)
+                self.assertEqual(page.count("<button"), 1)
+        self.assertEqual(self.request("POST", "declined", path=accept)[0], 400)
+        self.assertEqual(self.request("POST", "accepted", path=decline)[0], 400)
+        self.assertEqual(self.query("SELECT decision FROM review_decisions"), [])
+        self.assertEqual(self.query("SELECT kind FROM research_jobs"), [])
+
+        status, page = self.request("POST", "accepted", path=accept)
+        self.assertEqual(status, 200)
+        self.assertIn("Accepted. Detailed research was queued.", page)
+        self.assertEqual(self.request("POST", "declined", path=decline), (status, page))
+        self.assertEqual(self.query("SELECT kind FROM research_jobs"), [("research",)])
+
     def test_expired_or_replaced_links_cannot_decide(self) -> None:
         self.query("UPDATE summary_review_links SET expires_at = 0")
-        self.assertEqual(self.request("GET")[0], 404)
-        self.assertEqual(self.request("POST", "accepted")[0], 404)
+        self.assertEqual(self.request("GET", path=f"{self.path}/accept")[0], 404)
+        self.assertEqual(self.request("POST", "accepted", path=f"{self.path}/accept")[0], 404)
         self.assertEqual(self.query("SELECT decision FROM review_decisions"), [])
 
         new_link = refresh_summary_review_link(self.database, 1, self.base_url)
@@ -115,7 +136,10 @@ class SummaryReviewTests(unittest.TestCase):
         self.assertEqual(len(digest), 64)
         self.assertNotEqual(digest, token)
         [(message,)] = self.query("SELECT text_body FROM email_outbox")
-        self.assertIn(replacement, message)
+        self.assertEqual(
+            message.splitlines()[-2:],
+            [f"Accept: {replacement}/accept", f"Decline: {replacement}/decline"],
+        )
         self.assertNotIn(new_link, message)
 
     def test_invalid_form_does_not_record_a_decision(self) -> None:

@@ -61,12 +61,18 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("a benchmark with its comparator", prompt)
         self.assertTrue(agent.call_args.kwargs["compact"])
         self.assertFalse(agent.call_args.kwargs["browse"])
-        preview, link = outcome.email.body.split("\n\nReview this summary: ")
+        preview, actions = outcome.email.body.rsplit("\n\n", 1)
         self.assertEqual(preview, f"{SUMMARY}\n\n{self.candidate.source_url}")
-        self.assertRegex(link, r"^http://127\.0\.0\.1:8765/review/[\w-]{43}$")
+        accept, decline = actions.splitlines()
         self.assertEqual(
-            get_summary_review(self.database, link.rsplit("/", 1)[1]).summary, SUMMARY
+            decline,
+            f"Decline: {accept.removeprefix('Accept: ').removesuffix('/accept')}/decline",
         )
+        self.assertRegex(
+            accept, r"^Accept: http://127\.0\.0\.1:8765/review/[\w-]{43}/accept$"
+        )
+        token = accept.split("/")[-2]
+        self.assertEqual(get_summary_review(self.database, token).summary, SUMMARY)
         self.assertIn(f"To: {RECIPIENT}", outcome.email.preview())
         with closing(sqlite3.connect(self.database)) as connection:
             self.assertEqual(

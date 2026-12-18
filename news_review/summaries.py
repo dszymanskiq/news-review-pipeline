@@ -170,7 +170,11 @@ def release_claim(
 
 
 def summary_email_body(summary: str, source_url: str, review_url: str) -> str:
-    return f"{summary}\n\n{source_url}\n\nReview this summary: {review_url}"
+    return (
+        f"{summary}\n\n{source_url}\n\n"
+        f"Accept: {review_url}/accept\n"
+        f"Decline: {review_url}/decline"
+    )
 
 
 def save_summary(

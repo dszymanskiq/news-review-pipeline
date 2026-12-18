@@ -28,14 +28,22 @@ class ReviewHandler(BaseHTTPRequestHandler):
         b"decision=accepted": "accepted",
         b"decision=declined": "declined",
     }
+    actions: ClassVar[dict[str, ReviewDecision]] = {
+        "accept": "accepted",
+        "decline": "declined",
+    }
 
     def log_message(self, format: str, *args: object) -> None:
         """Keep private review URLs out of HTTP request logs."""
 
     def do_GET(self) -> None:
         match = REVIEW_PATH.fullmatch(self.path)
-        review = get_summary_review(self.server.database, match[1]) if match else None
-        self.show_review(review)
+        if match is None:
+            self.show_review(None)
+            return
+        review = get_summary_review(self.server.database, match[1])
+        selected = self.actions[match[2]] if match[2] else None
+        self.show_review(review, selected)
 
     do_HEAD = do_GET
 
@@ -56,13 +64,15 @@ class ReviewHandler(BaseHTTPRequestHandler):
             return
         body = self.rfile.read(int(lengths[0]))
         decision = self.decisions.get(body) if len(body) == int(lengths[0]) else None
-        if decision is None:
-            self.page(HTTPStatus.BAD_REQUEST, "Choose Accept or Decline")
+        if decision is None or (match[2] and decision != self.actions[match[2]]):
+            self.page(HTTPStatus.BAD_REQUEST, "Invalid review decision")
             return
         review = record_summary_decision(self.server.database, match[1], decision)
         self.show_review(review)
 
-    def show_review(self, review: SummaryReview | None) -> None:
+    def show_review(
+        self, review: SummaryReview | None, selected: ReviewDecision | None = None
+    ) -> None:
         if review is None:
             self.page(HTTPStatus.NOT_FOUND, "This review link is invalid or has expired")
             return
@@ -77,6 +87,12 @@ class ReviewHandler(BaseHTTPRequestHandler):
             action = '<p class="decision">Accepted. Detailed research was queued.</p>'
         elif review.decision == "declined":
             action = '<p class="decision">Declined.</p>'
+        elif selected is not None:
+            label = "Confirm acceptance" if selected == "accepted" else "Confirm decline"
+            action = (
+                f'<form method="post"><button name="decision" value="{selected}">'
+                f"{label}</button></form>"
+            )
         else:
             action = """
             <form method="post">
