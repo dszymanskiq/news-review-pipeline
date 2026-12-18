@@ -29,6 +29,19 @@ not_interesting = [
   "Tutorials, opinion pieces, rankings, lists and general explainers without a specific dated event",
 ]
 
+[prompts]
+# Uncomment a field in your local news-review.toml to replace that stage's instructions.
+# The built-in instructions are in news_review/prompts.py. Python adds the relevant
+# inputs, article or source rules, applicable limits, and JSON response format.
+# page_discovery = "Read the news listing and verify publication dates using the original URLs."
+# feed_selection = "Start with the title and snippet. Open the original article if the match is unclear."
+# summary = """
+# Write a short English preview for a video editor. Lead with the change that matters most
+# to the audience and include the strongest supporting detail.
+# """
+# research = "Write an English brief on what changed, practical implications, and material caveats."
+# fact_check = "Verify dates, benchmarks, prices, availability, and quotes against the cited sources."
+
 # Set both URLs to try the known feed first, with the news page as a fallback.
 # A page_url alone also lets Python discover a feed advertised by the page.
 # Each source can be switched on or off.

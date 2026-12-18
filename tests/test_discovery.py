@@ -191,13 +191,15 @@ enabled = false
                 'name = "Example News"',
                 'name = "Example News"\npage_url = "https://example.com/news"',
                 1,
-            ),
+            )
+            + '\n[prompts]\nfeed_selection = "Prefer benchmarks with a reported baseline."\n',
             encoding="utf-8",
         )
         (self.root / "stub.py").write_text(
             """import json, sys
 prompt = sys.stdin.read()
 assert "Feed entries:" in prompt
+assert prompt.startswith("Prefer benchmarks with a reported baseline.")
 assert "New AI model benchmark" in prompt
 assert "https://example.com/news?story=1" in prompt
 print(json.dumps({'selected_ids': [1]}))
@@ -285,14 +287,16 @@ print(json.dumps({'selected_ids': [1]}))
     ) -> None:
         self.config.write_text(
             self.config.read_text(encoding="utf-8").replace("feed_url", "page_url")
-            + '\n[[sources]]\nname = "Second listing"\npage_url = "https://example.com/ai"\n',
+            + '\n[[sources]]\nname = "Second listing"\npage_url = "https://example.com/ai"\n'
+            + '\n[prompts]\npage_discovery = "Verify headlines in the news listing."\n',
             encoding="utf-8",
         )
         (self.root / "stub.py").write_text(
             """import json, sys
 prompt = sys.stdin.read()
-for value in ('2026-12-16', 'Crawl4AI', 'AI benchmarks', 'A dated event', 'Funding rounds'):
+for value in ('2026-12-16', 'AI benchmarks', 'A dated event', 'Funding rounds'):
     assert value in prompt, value
+assert prompt.startswith("Verify headlines in the news listing.")
 assert 'https://example.com/disabled.xml' not in prompt
 url = 'https://example.com/nova'
 if 'https://example.com/ai' in prompt:
@@ -332,6 +336,20 @@ print(json.dumps({
                 connection.execute("SELECT kind FROM research_jobs").fetchall(),
                 [("summarize",)],
             )
+
+    def test_invalid_prompt_overrides_fail_when_loading_configuration(self) -> None:
+        original = self.config.read_text(encoding="utf-8")
+        for override, error in (
+            ('summaries = "Custom text"', "Unknown prompt setting: prompts.summaries"),
+            ('summary = "  "', "prompts.summary must be a non-empty string"),
+            ("research = 12", "prompts.research must be a non-empty string"),
+        ):
+            with self.subTest(override=override):
+                self.config.write_text(
+                    original + f"\n[prompts]\n{override}\n", encoding="utf-8"
+                )
+                with self.assertRaisesRegex(ValueError, error):
+                    load_settings(self.config)
 
     def test_page_results_reject_wrong_date_and_unrelated_url(self) -> None:
         source = PageSource("Example News", "https://example.com/news")
