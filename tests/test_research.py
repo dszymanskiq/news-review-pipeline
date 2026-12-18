@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from news_review.database import initialize_database
-from news_review.fact_check import apply_fact_check
+from news_review.fact_check import apply_fact_check, fact_check_prompt
 from news_review.jobs import claim_next_job
 from news_review.mail_drivers.base import email_html
 from news_review.migrations import MIGRATIONS
@@ -367,26 +367,33 @@ class FactCheckTests(unittest.TestCase):
             )
 
     def test_only_confirmed_findings_are_verified_with_the_auditors_citations(self) -> None:
-        claim = REPORT_JSON["findings"][0]["detail"]
-        draft = self.draft.replace("Uncertain — Results", "Verified — Results")
+        draft = self.draft.replace(
+            "- Reported claim — " + REPORT_JSON["findings"][0]["detail"],
+            "- Verified — The model card lists an audio encoder.",
+        )
+        draft = draft.replace("Uncertain — Results", "Verified — Results")
         audit = {
             "sources_read": [2],
             "sources_unavailable": [],
-            "confirmations": [{"claim": claim, "source_ids": [2]}],
+            "confirmations": [{"finding_id": 1, "source_ids": [2]}],
             "issues": [],
         }
         report = apply_fact_check(draft, json.dumps(audit))
         self.assertIn("Confirmed 1 finding against cited sources.", report)
-        self.assertIn(f"- Verified — {claim} [2]", report)
+        self.assertIn("- Verified — The model card lists an audio encoder. [2]", report)
         self.assertIn("- Results on longer recordings are unclear. [1]", report)
         self.assertNotIn("Verified — Results", report)
 
-    def test_confirmation_requires_the_full_finding_and_a_read_source(self) -> None:
-        claim = REPORT_JSON["findings"][0]["detail"]
+    def test_confirmation_requires_an_eligible_finding_and_a_read_source(self) -> None:
+        draft = self.draft.replace("Uncertain — Results", "Verified — Results")
+        prompt = fact_check_prompt(draft, ARTICLE)
+        self.assertIn("[Finding 1] Verified — Results", prompt)
+        self.assertNotIn("[Finding 1] Reported claim", prompt)
+        self.assertNotIn("[Finding 2]", prompt)
         for confirmation, message in (
-            ({"claim": "half the memory use", "source_ids": [1]}, "complete and unique finding"),
-            ({"claim": claim, "source_ids": [2]}, "invalid source references"),
-            ({"claim": claim, "source_ids": []}, "at least one source"),
+            ({"finding_id": 2, "source_ids": [1]}, "eligible finding"),
+            ({"finding_id": 1, "source_ids": [2]}, "invalid source references"),
+            ({"finding_id": 1, "source_ids": []}, "at least one source"),
         ):
             with self.subTest(confirmation=confirmation):
                 audit = {
@@ -396,14 +403,14 @@ class FactCheckTests(unittest.TestCase):
                     "issues": [],
                 }
                 with self.assertRaisesRegex(ValueError, message):
-                    apply_fact_check(self.draft, json.dumps(audit))
+                    apply_fact_check(draft, json.dumps(audit))
 
     def test_a_confirmation_for_a_disputed_finding_is_ignored(self) -> None:
-        claim = REPORT_JSON["findings"][0]["detail"]
+        draft = self.draft.replace("Reported claim —", "Verified —")
         audit = {
             "sources_read": [1, 2],
             "sources_unavailable": [],
-            "confirmations": [{"claim": claim, "source_ids": [2]}],
+            "confirmations": [{"finding_id": 1, "source_ids": [2]}],
             "issues": [{
                 "kind": "missing_source",
                 "claim": "half the memory use",
@@ -411,6 +418,6 @@ class FactCheckTests(unittest.TestCase):
                 "source_ids": [1],
             }],
         }
-        report = apply_fact_check(self.draft, json.dumps(audit))
+        report = apply_fact_check(draft, json.dumps(audit))
         self.assertIn("half the memory use [unconfirmed]", report)
         self.assertNotIn("- Verified — ", report)
