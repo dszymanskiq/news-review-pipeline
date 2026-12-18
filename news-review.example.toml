@@ -3,7 +3,7 @@
 driver = "hermes"
 timeout_seconds = 120
 # For Hades or another custom harness, set driver = "command" and supply an executable.
-# The command receives the prompt on stdin and returns the selection JSON on stdout.
+# The command receives the prompt on stdin and returns the requested JSON on stdout.
 # command = ["/path/to/your-agent-wrapper"]
 
 [discovery]

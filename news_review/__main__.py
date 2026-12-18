@@ -1,17 +1,40 @@
 import argparse
 import sys
 from datetime import date, datetime, timedelta
+from email.errors import HeaderParseError
+from email.headerregistry import Address
 from pathlib import Path
 
 from .database import initialize_database
 from .discovery import collect_page_articles, save_candidates, select_candidates
 from .feeds import collect_candidates
 from .settings import load_settings
+from .summaries import summarize_next
 
 
 def init_db_command(args: argparse.Namespace) -> None:
     initialize_database(args.database)
     print(f"SQLite database ready at {args.database}")
+
+
+def email_recipient(value: str) -> str:
+    try:
+        address = Address(addr_spec=value)
+    except (ValueError, HeaderParseError) as error:
+        raise argparse.ArgumentTypeError("Enter one email address") from error
+    if not address.domain or not address.username:
+        raise argparse.ArgumentTypeError("Enter one email address")
+    return address.addr_spec
+
+
+def summarize_command(args: argparse.Namespace) -> None:
+    result = summarize_next(args.database, load_settings(args.config), args.to)
+    if result is None:
+        print("No summary jobs are ready")
+    elif result.email is None:
+        print(f"Article {result.article_id} filtered out")
+    else:
+        print(result.email.preview())
 
 
 def discover_command(args: argparse.Namespace) -> None:
@@ -87,6 +110,21 @@ def main() -> None:
         help="Show pages to scan and feed candidates without invoking the agent",
     )
     discover.set_defaults(handler=discover_command)
+
+    summarize = commands.add_parser(
+        "summarize", help="Summarize one queued article and preview its review email"
+    )
+    summarize.add_argument(
+        "--config", type=Path, required=True, help="Path to the TOML configuration"
+    )
+    summarize.add_argument("--database", type=Path, default=Path("news.sqlite3"))
+    summarize.add_argument(
+        "--to",
+        type=email_recipient,
+        required=True,
+        help="Recipient shown in the console preview",
+    )
+    summarize.set_defaults(handler=summarize_command)
 
     args = parser.parse_args()
     try:
