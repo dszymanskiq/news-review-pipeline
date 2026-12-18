@@ -9,6 +9,7 @@ from .articles import canonical_url
 from .database import initialize_database
 from .fact_check import apply_fact_check, fact_check_prompt
 from .jobs import ArticleJob, claim_next_job, finish_claim, release_claim
+from .mail import enqueue_detailed_reports
 from .settings import DiscoverySettings
 
 ASSESSMENTS = {
@@ -149,6 +150,7 @@ def save_report(database: Path, job: ArticleJob, report: str) -> None:
         )
         if updated.rowcount != 1:
             raise ValueError(f"Article {job.article_id} is no longer waiting for research")
+        enqueue_detailed_reports(connection, article_id=job.article_id)
 
 
 def save_draft(database: Path, job: ArticleJob, draft: str) -> None:
