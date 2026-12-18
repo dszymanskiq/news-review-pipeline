@@ -96,15 +96,12 @@ def run_agent(
         response_file = Path(directory) / "response.txt"
         replacements = {"{prompt}": prompt, "{response_file}": str(response_file)}
         argv = [replacements.get(argument, argument) for argument in command]
-        env = None
+        env = {key: value for key, value in os.environ.items() if not key.startswith("NEWS_REVIEW_")}
         if not configured_command and settings.driver == "opencode":
             permissions = {"*": "deny"}
             if browse:
                 permissions.update(webfetch="allow", websearch="allow")
-            env = {
-                **os.environ,
-                "OPENCODE_CONFIG_CONTENT": json.dumps({"permission": permissions}),
-            }
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps({"permission": permissions})
 
         try:
             result = subprocess.run(

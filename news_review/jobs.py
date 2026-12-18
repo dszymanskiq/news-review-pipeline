@@ -58,16 +58,16 @@ def claim_next_job(
 
 
 def release_claim(
-    database: Path, job: ArticleJob, *, read_original: bool = False
+    database: Path, job: ArticleJob, *, read_original: bool = False, retry_seconds: int = 0
 ) -> None:
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute(
             """
             UPDATE research_jobs SET status = 'queued', claim_token = NULL, claim_until = NULL,
-                read_original = MAX(read_original, ?)
+                read_original = MAX(read_original, ?), available_at = datetime('now', ?)
             WHERE id = ? AND status = 'running' AND claim_token = ?
             """,
-            (read_original, job.job_id, job.token),
+            (read_original, f"+{retry_seconds} seconds", job.job_id, job.token),
         )
 
 

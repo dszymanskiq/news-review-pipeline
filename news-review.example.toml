@@ -9,6 +9,14 @@ timeout_seconds = 120
 # Set NEWS_REVIEW_SUMMARY_MAX_CHARS in the environment to change the 320-character preview cap.
 # news-review deliver uses NEWS_REVIEW_MAIL_DRIVER. See .env.example for provider settings.
 
+# For unattended operation, keep news-review run active under your service manager.
+# news-review run --config news-review.toml --database news.sqlite3 --to review@example.com
+#   --review-base-url https://review.example.com --discover-at 08:00
+# Pass the arguments on one line. Forward that HTTPS origin to the local review server
+# at 127.0.0.1:8765. Discovery runs once per publication date in the configured timezone.
+# For a one-article trial, set max_candidates = 1 and pass --date YYYY-MM-DD. A fixed date
+# keeps the queue worker active while limiting discovery to that date.
+
 [discovery]
 # Search yesterday's news in this timezone. Override the date with --date.
 timezone = "Europe/Warsaw"

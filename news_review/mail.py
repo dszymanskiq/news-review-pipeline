@@ -90,22 +90,25 @@ def update_delivery(
     driver: str,
     status: str,
     provider_message_id: str | None = None,
+    *,
+    retry_seconds: int = 0,
 ) -> None:
     with closing(sqlite3.connect(database)) as connection, connection:
         updated = connection.execute(
             """
             UPDATE email_outbox
-            SET status = ?, provider_message_id = ?, available_at = CURRENT_TIMESTAMP
+            SET status = ?, provider_message_id = ?, available_at = datetime('now', ?)
             WHERE delivery_id = ? AND driver = ? AND status IN ('sending', 'unknown')
             """,
-            (status, provider_message_id, message.delivery_id, driver),
+            (status, provider_message_id, f"+{retry_seconds} seconds", message.delivery_id, driver),
         )
         if updated.rowcount != 1:
             raise ValueError(f"Delivery {message.delivery_id} could not be updated")
 
 
 def deliver_next(
-    database: Path, stage: EmailStage, fallback_recipient: str | None = None
+    database: Path, stage: EmailStage, fallback_recipient: str | None = None,
+    *, retry_seconds: int = 0,
 ) -> str | None:
     name, driver = load_mail_driver()
     initialize_database(database)
@@ -118,7 +121,7 @@ def deliver_next(
     try:
         receipt = driver.send(message)
     except DeliveryRejected:
-        update_delivery(database, message, name, "queued")
+        update_delivery(database, message, name, "queued", retry_seconds=retry_seconds)
         raise
     except (HTTPException, OSError, ValueError):
         update_delivery(database, message, name, "unknown")

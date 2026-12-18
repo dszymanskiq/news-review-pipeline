@@ -188,7 +188,9 @@ def save_draft(database: Path, job: ArticleJob, draft: str) -> None:
             raise ValueError(f"Job {job.job_id} is no longer claimed by this worker")
 
 
-def research_next(database: Path, settings: DiscoverySettings) -> ResearchOutcome | None:
+def research_next(
+    database: Path, settings: DiscoverySettings, *, retry_seconds: int = 0
+) -> ResearchOutcome | None:
     initialize_database(database)
     job = claim_next_job(database, "research", 2 * settings.agent.timeout_seconds + 60)
     if job is None:
@@ -213,6 +215,6 @@ def research_next(database: Path, settings: DiscoverySettings) -> ResearchOutcom
         report = apply_fact_check(draft, audit)
         save_report(database, job, report)
     except BaseException:
-        release_claim(database, job)
+        release_claim(database, job, retry_seconds=retry_seconds)
         raise
     return ResearchOutcome(job.article_id, report)
