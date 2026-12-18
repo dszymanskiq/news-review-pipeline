@@ -138,13 +138,14 @@ class MailTests(unittest.TestCase):
             )
         self.assertIsNone(deliver_next(self.database, "detail"))
         [message] = received
-        self.assertEqual(message["to"], "review@example.com")
-        self.assertEqual(message["title"], "Detailed research: Nova launch")
+        self.assertEqual(set(message), {"recipient", "subject", "html_body", "password"})
+        self.assertEqual(message["recipient"], "review@example.com")
+        self.assertEqual(message["subject"], "Detailed research: Nova launch")
         self.assertEqual(message["password"], "test-password")
-        self.assertIn("<h2>Fact-check report</h2>", message["message"])
-        self.assertIn("&lt;em&gt;literal markup&lt;/em&gt;", message["message"])
-        self.assertIn('<a href="https://example.com/nova">', message["message"])
-        self.assertNotIn("/review/", message["message"])
+        self.assertIn("<h2>Fact-check report</h2>", message["html_body"])
+        self.assertIn("&lt;em&gt;literal markup&lt;/em&gt;", message["html_body"])
+        self.assertIn('<a href="https://example.com/nova">', message["html_body"])
+        self.assertNotIn("/review/", message["html_body"])
         self.assertEqual(
             self.query(
                 "SELECT status, driver, provider_message_id FROM email_outbox WHERE stage = 'detail'"
